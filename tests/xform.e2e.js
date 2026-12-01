@@ -368,7 +368,7 @@ function wsEditor() {
     assert.match(await editor.locator('#libList .fcard[data-folder="' + sinks.j.id + '"] .cd').textContent(), /0 моделей/);
     /* drag the model card onto the "Раковины" folder card with the mouse */
     const card = (await editor.locator("#libList .card:not(.fcard) .card-main").first().boundingBox()), target = await editor.locator('#libList .fcard[data-folder="' + sinks.j.id + '"] .card-main').boundingBox();
-    await editor.mouse.move(card.x + 30, card.y + 30); await editor.mouse.down(); await editor.mouse.move(card.x + 60, card.y + 40, { steps: 4 }); await editor.mouse.move(target.x + 30, target.y + 30, { steps: 8 });
+    await editor.mouse.move(card.x + 60, card.y + 60); await editor.mouse.down(); await editor.mouse.move(card.x + 90, card.y + 70, { steps: 4 }); await editor.mouse.move(target.x + 30, target.y + 30, { steps: 8 });
     assert(await editor.locator('.fcard[data-folder="' + sinks.j.id + '"].drop').count() === 1, "drop target highlighted");
     await editor.mouse.up();
     await editor.waitForFunction(id => !document.querySelector("#libList .card:not(.fcard)") , null, { timeout: 5000 });
@@ -427,7 +427,7 @@ function wsEditor() {
     await editor.click(".crumb >> text=Все модели"); await editor.click('#libList .fcard[data-folder="' + fid("Спальня") + '"] .card-main');
     await editor.waitForFunction(() => document.querySelectorAll("#libList .card:not(.fcard)").length === 2);
     await editor.keyboard.down("Shift"); await editor.locator("#libList .card:not(.fcard) .card-main").nth(0).click(); await editor.locator("#libList .card:not(.fcard) .card-main").nth(1).click(); await editor.keyboard.up("Shift");
-    assert.match(await editor.locator(".selbar").textContent(), /Выбрано: 2 модели/);
+    assert.match(await editor.locator(".selbar").textContent(), /Выделено: 2 модели/);
     await editor.click('.selbar button:has-text("Переместить в…")'); await editor.click('.fp-row:has-text("Декор")');
     await editor.waitForFunction(() => document.querySelectorAll("#libList .card:not(.fcard)").length === 0);
     st = await state(); assert(st.models[sinkId].folder === dec && st.models[m3].folder === dec, "both moved at once");

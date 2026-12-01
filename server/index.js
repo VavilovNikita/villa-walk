@@ -3,6 +3,7 @@ const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
 const { pipeline } = require("stream/promises");
+const { createPicked, withPick } = require("./picked");
 try { process.loadEnvFile(path.join(__dirname, "..", ".env")); } catch {}
 
 const PORT = +process.env.PORT || 3000;
@@ -171,8 +172,8 @@ app.register(require("@fastify/static"), { root: UPLOADS, prefix: "/uploads/", d
 app.register(require("@fastify/static"), { root: MODELS, prefix: "/models/", decorateReply: false, cacheControl: false, index: false, dotfiles: "deny" });
 app.register(require("@fastify/multipart"), { limits: { fileSize: MAX_MODEL_BYTES, files: 1, fields: 6, fieldSize: 1024 } });
 
-/* models saved before thumbnails existed have no thumb fields: expose them as null without touching the stored rows */
-const modelOut = d => ({ thumb: null, thumbAt: null, folder: null, ...d });
+/* models saved before thumbnails, folders or the "picked" mark have no such fields: expose the empty values without touching the stored rows */
+const modelOut = d => ({ thumb: null, thumbAt: null, folder: null, picked: false, ...d });
 /* light copies of the models (server/compress.js); COMPRESS=off switches the whole feature off */
 const compress = require("./compress").createCompressor({
   UPLOADS, getDoc, putDoc, collection, broadcast: m => broadcast(m), modelOut, enabled: !/^(0|off|false|no)$/i.test(process.env.COMPRESS || "on"),
@@ -395,7 +396,17 @@ app.patch("/api/models/:id", async (req, reply) => {
     if (!doc.liteFile) return reply.code(409).send({ error: "not_compressed" });
     next.useOrig = b.useOrig; next.file = b.useOrig ? doc.origFile : doc.liteFile;
   }
-  if (b.name === undefined && b.folder === undefined && b.useOrig === undefined) return reply.code(400).send({ error: "invalid" });
+  /* the "Выбрано" mark (server/picked.js) */
+  let marked = false;
+  if (b.picked !== undefined) {
+    if (typeof b.picked !== "boolean") return reply.code(400).send({ error: "invalid" });
+    const m = withPick(next, b.picked);
+    if (m) { marked = true; delete next.picked; delete next.pickedAt; Object.assign(next, m); }
+  }
+  if (b.name === undefined && b.folder === undefined && b.useOrig === undefined) {
+    if (b.picked === undefined) return reply.code(400).send({ error: "invalid" });
+    if (!marked) return { ok: true, doc: modelOut(doc) };   // already that way: nothing to write or to announce
+  }
   putDoc("models", id, next);
   broadcast({ t: "model.updated", id, doc: modelOut(next) });
   return { ok: true, doc: modelOut(next) };
@@ -426,6 +437,11 @@ function deleteModel(id, doc) {
   rmThumbs(id);
   broadcast({ t: "model.deleted", id });
 }
+
+/* ---- the "Выбрано" mark of many models at once and the archive with their pictures ---- */
+createPicked({
+  app, UPLOADS, getDoc, putDoc, collection, transaction: fn => db.transaction(fn)(), broadcast: m => broadcast(m), modelOut, forbidden, idOk, ID, isObj,
+});
 
 /* ---- folders of the model library ---- */
 const folders = require("./folders").createFolders({

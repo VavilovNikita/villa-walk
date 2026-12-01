@@ -895,7 +895,7 @@ function bindSpin(root,box,make){
   let t=0;
   root.addEventListener("pointerenter",e=>{ if(e.pointerType==="mouse"){ clearTimeout(t); t=setTimeout(()=>startSpin(box,make),180); } });
   root.addEventListener("pointerleave",e=>{ clearTimeout(t); if(e.pointerType==="mouse") stopSpin(); });
-  root.addEventListener("pointerdown",e=>{ if(e.pointerType==="touch"){ clearTimeout(t); t=setTimeout(()=>{ root.dataset.long="1"; startSpin(box,make); },450); } });
+  root.addEventListener("pointerdown",e=>{ if(e.pointerType==="touch"&&!e.target.closest(".card-pick")){ clearTimeout(t); t=setTimeout(()=>{ root.dataset.long="1"; startSpin(box,make); },450); } });
   for(const ev of ["pointerup","pointercancel"]) root.addEventListener(ev,e=>{ if(e.pointerType==="touch"){ clearTimeout(t); stopSpin(); setTimeout(()=>{ delete root.dataset.long; },400); } });
   root.addEventListener("contextmenu",e=>{ if(isTouch) e.preventDefault(); });
   root.addEventListener("click",e=>{ if(root.dataset.long){ e.stopPropagation(); e.preventDefault(); } },true);
@@ -905,12 +905,22 @@ function placeholder(failed){
   return el("div",{class:"ph"},cubeIcon(),el("span",{text:failed?"Нет превью":"Готовлю превью…"}));
 }
 /* one grid card. src() -> url | null, failed() -> bool, dims() -> [w,d,h] | null */
-function makeCard({id,kind,name,dims,extra,path,src,failed,onPlace,onInfo,onSelect,selected:isSel,build}){
+function makeCard({id,kind,name,dims,extra,path,src,failed,onPlace,onInfo,onSelect,selected:isSel,build,picked,onPick}){
   const thumb=el("div",{class:"thumb"});
   const main=el("button",{class:"card-main",title:"Поставить в сцену"},thumb,el("b",{class:"cn"}),el("span",{class:"mono cd"}),extra?el("span",{class:"mono ce"}):null,path?el("span",{class:"cp"}):null);
   const info=el("button",{class:"card-i ghost",text:"i",title:"Предпросмотр","aria-label":"Предпросмотр"});
   const root=el("div",{class:"card"},main,info);
+  /* the "Выбрано" mark: a checkbox for the editor (a button, so that the scene's hotkeys keep working after a click), a badge for a viewer */
+  let mark=null;
+  if(picked){
+    if(canWrite){
+      mark=el("button",{class:"card-pick",role:"checkbox",title:"Выбрано","aria-label":"Выбрано"},el("span",{text:"✓","aria-hidden":"true"}));
+      mark.onclick=async e=>{ e.stopPropagation(); if(mark.dataset.busy) return; mark.dataset.busy="1"; await onPick(!picked()); delete mark.dataset.busy; };
+    } else mark=el("span",{class:"card-ok",role:"img",title:"Выбрано","aria-label":"Выбрано",text:"✓"});
+    root.append(mark);
+  }
   const patch=()=>{
+    if(mark){ const on=picked(); root.classList.toggle("picked",on); if(canWrite) mark.setAttribute("aria-checked",String(on)); else mark.hidden=!on; }
     const s=src(); main.querySelector(".cn").textContent=name();
     main.querySelector(".cd").textContent=fmtDims(dims());
     if(extra) main.querySelector(".ce").textContent=extra();
@@ -1059,7 +1069,7 @@ function folderCard(id){
 /* pointer-driven drag of a model card (mouse; on a phone there is "Переместить в…" in the model window). Drop on a folder card or a breadcrumb. */
 function bindModelDrag(card,id){
   card.addEventListener("pointerdown",e=>{
-    if(e.pointerType!=="mouse"||e.button!==0||e.shiftKey||e.target.closest(".card-i")) return;
+    if(e.pointerType!=="mouse"||e.button!==0||e.shiftKey||e.target.closest(".card-i,.card-pick")) return;
     const x0=e.clientX,y0=e.clientY; let ghost=null,over=null,ids=null;
     const clear=()=>{ over?.classList.remove("drop"); over=null; ghost?.remove(); ghost=null; document.body.classList.remove("dragging"); removeEventListener("pointermove",move,true); removeEventListener("pointerup",up,true); removeEventListener("keydown",key,true); };
     const move=ev=>{
@@ -1092,14 +1102,78 @@ function crumbBar(){
   if(canWrite) bar.append(el("button",{id:"bNewFolder",text:"+ Папка",title:folderDepth(libFolder)>=MAX_FOLDER_DEPTH?"Глубже трёх уровней нельзя":"Новая папка здесь",disabled:folderDepth(libFolder)>=MAX_FOLDER_DEPTH?"":null,on:{click:()=>newFolder(libFolder)}}));
   return bar;
 }
+/* the models selected with Shift+click ("выделено": the word "выбрано" belongs to the mark) */
 function selBar(){
+  for(const id of [...libSel]) if(!models.has(id)) libSel.delete(id);
   const n=libSel.size; if(!n||!canWrite) return null;
-  return el("div",{class:"selbar"},el("span",{text:"Выбрано: "+modelsWord(n)}),
+  const mark=v=>async()=>{ const ids=[...libSel]; if(!await pickMany(ids,v)) return; libSel.clear(); renderLib(); toast((v?"Отмечено выбранными: ":"Отметка снята: ")+modelsWord(ids.length)); };
+  return el("div",{class:"selbar"},el("span",{text:"Выделено: "+modelsWord(n)}),
     el("button",{text:"Переместить в…",on:{click:async()=>{ const dest=await pickFolder("Переместить в…"); if(dest!==undefined) moveModelsTo([...libSel],dest); }}}),
-    el("button",{class:"ghost",text:"Снять",on:{click:()=>{ libSel.clear(); renderLib(); }}}));
+    el("button",{text:"Отметить выбранными",on:{click:mark(true)}}),
+    el("button",{text:"Снять отметку",on:{click:mark(false)}}),
+    el("button",{class:"ghost",text:"Снять выделение",on:{click:()=>{ libSel.clear(); renderLib(); }}}));
 }
+
+/* ---------------- the "Выбрано" mark: one for everybody, stored on the server, no undo ---------------- */
+let pickOnly=false;                      // the filter "Только выбранные": all folders, like the search
+const pickUi={busy:false,err:""};        // the download button
+const pickedIds=()=>[...models.entries()].filter(([,m])=>m.picked).map(([k])=>k);
+const ofModels=n=>n+" "+(n%10===1&&n%100!==11?"модели":"моделей");
+const PICK_ERR={forbidden:"Менять отметку может только редактор.",not_found:"Этой модели уже нет."};
+const pickErrText=e=>PICK_ERR[e&&e.code]||"Не удалось изменить отметку.";
+/* changed rows of models, from the websocket or from the answer to our own request: [{id,doc}] */
+function applyModels(list){
+  let rerender=false;
+  for(const{id,doc}of list){
+    if(!validModel(doc)||!models.has(id)) continue;
+    const old=models.get(id), marked=!!old.picked!==!!doc.picked; models.set(id,doc);
+    if(old.file!==doc.file) reloadModelItems(id);
+    if(marked) pickUi.err="";
+    if(folderOf(doc)!==folderOf(old)||(marked&&pickOnly)) rerender=true; else cards.get("up:"+id)?.patch();
+  }
+  if(rerender) scheduleLib();
+  renderPickBar(); pv?.upd();
+}
+async function pickOne(id,value){
+  try{ const r=await Sync.patchModel(id,{picked:value}); if(r?.doc) applyModels([{id,doc:r.doc}]); return true; }
+  catch(e){ toast(pickErrText(e)); return false; }
+}
+async function pickMany(ids,value){
+  ids=ids.filter(i=>models.has(i)); if(!ids.length) return false;
+  try{ const r=await Sync.pickModels(ids,value); applyModels(r?.docs||[]); return true; }
+  catch(e){ toast(pickErrText(e)); return false; }
+}
+function renderPickBar(){
+  $("pickBar").hidden=libTab!=="up";
+  const ids=pickedIds(), n=ids.length, k=ids.filter(i=>!models.get(i).thumb).length;
+  $("pickCount").textContent="Выбрано: "+n;
+  $("bPickOnly").setAttribute("aria-pressed",String(pickOnly));
+  const zip=$("bPickZip"); zip.disabled=pickUi.busy||!n; zip.textContent=pickUi.busy?"Готовлю архив…":"Скачать изображения ("+n+")";
+  const clr=$("bPickClear"); clr.hidden=!canWrite; clr.disabled=!n;
+  $("pickErr").textContent=pickUi.err; $("pickErr").hidden=!pickUi.err;
+  const warn=$("pickWarn"); warn.hidden=!k;
+  warn.textContent=k?"У "+ofModels(k)+" нет превью — "+(k===1?"её":"их")+" не будет в архиве, только в списке."+(canWrite?" Превью рисуется, когда модель открыта: «i» → «Обновить превью».":""):"";
+}
+async function downloadPicked(){
+  if(pickUi.busy) return; pickUi.busy=true; pickUi.err=""; renderPickBar();
+  try{
+    const{blob,name}=await Sync.pickedZip(), url=URL.createObjectURL(blob), a=el("a",{href:url,download:name,hidden:""});
+    document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),60000);
+  }catch(e){ console.warn(e); pickUi.err=e.code==="nothing_picked"?"Ничего не выбрано":e.code==="too_large"?"Архив слишком большой для скачивания.":"Не удалось скачать, попробуйте ещё раз"; }
+  pickUi.busy=false; renderPickBar();
+}
+function askClearPicks(){
+  const ids=pickedIds(); if(!canWrite||!ids.length) return;
+  const d=modal("Снять все отметки?",[el("div",{text:"Отметка «Выбрано» будет снята у "+ofModels(ids.length)+" для всех участников."}),el("div",{class:"meta",text:"Отменить это нельзя: Ctrl+Z отметки не возвращает."})],
+    [{label:"Отмена",cls:"ghost"},{label:"Снять ("+ids.length+")",cls:"danger",run:async()=>{ const r=await Sync.pickModels(ids,false); applyModels(r?.docs||[]); }}]);
+  d.root.querySelector(".bigwarn-btns button").focus();   // Enter must not confirm something that cannot be undone
+}
+$("bPickOnly").onclick=()=>{ pickOnly=!pickOnly; libSel.clear(); renderLib(); };
+$("bPickZip").onclick=downloadPicked;
+$("bPickClear").onclick=askClearPicks;
 function renderLib(){
-  const L=$("libList"); stopSpin(); L.textContent=""; cards.clear();
+  const L=$("libList"), view=[libTab,libFolder,libQuery,pickOnly].join("|"), scroll=view===renderLib.view?L.scrollTop:0; renderLib.view=view;   // a redraw of the same view keeps its place
+  stopSpin(); L.textContent=""; cards.clear(); renderPickBar();
   document.querySelectorAll(".fmenu").forEach(m=>m.remove());
   $("tUp").setAttribute("aria-pressed",libTab==="up"); $("tTex").setAttribute("aria-pressed",libTab==="tex");
   $("uploadRow").hidden=!canWrite; $("libSort").hidden=(libTab!=="up");
@@ -1113,26 +1187,28 @@ function renderLib(){
     if(!list.length) L.append(el("div",{class:"meta empty",text:"Ничего не найдено."}));
   } else {
     if(libFolder&&!folders.has(libFolder)) libFolder=null;
-    const searching=!!q;
-    let list=[...models.entries()].filter(([,m])=>hit(m.name||"Модель")&&(searching||folderOf(m)===libFolder));
+    const searching=!!q||pickOnly;
+    let list=[...models.entries()].filter(([,m])=>hit(m.name||"Модель")&&(!pickOnly||m.picked)&&(searching||folderOf(m)===libFolder));
     list.sort(libSort==="name"?(a,b)=>String(a[1].name).localeCompare(String(b[1].name),"ru"):(a,b)=>(b[1].at||0)-(a[1].at||0));
     if(!searching){
       L.append(crumbBar());
       for(const fid of folderKids(libFolder)) L.append(folderCard(fid));
-    } else L.append(el("div",{class:"meta empty",text:"Поиск по всем папкам."}));
+    } else L.append(el("div",{class:"meta empty",text:pickOnly?"Только выбранные, по всем папкам.":"Поиск по всем папкам."}));
     const sb=selBar(); if(sb) L.append(sb);
     if(!models.size&&!folders.size) L.append(el("div",{class:"meta empty",text:"Пока ничего не загружено. Сгенерируйте мебель по фото в нейросети, скачайте .glb и загрузите сюда."}));
-    else if(!list.length&&searching) L.append(el("div",{class:"meta empty",text:"Ничего не найдено."}));
+    else if(!list.length&&searching) L.append(el("div",{class:"meta empty",text:pickOnly&&!q?"Ничего не выбрано.":"Ничего не найдено."}));
     else if(!list.length&&!folderKids(libFolder).length) L.append(el("div",{class:"meta empty",text:libFolder?"В этой папке пока пусто. Загрузите модель или перетащите сюда из другой папки.":"Пока ничего не загружено."}));
     for(const[id]of list){
       L.append(makeCard({id,kind:"up",name:()=>models.get(id)?.name||"Модель",dims:()=>models.get(id)?.dims||null,extra:()=>fmtSize(servedSize(models.get(id))),
         path:searching?()=>{ const m=models.get(id); return m&&folderOf(m)?folderPath(folderOf(m)):"Все модели"; }:null,
         selected:libSel.has(id),onSelect:()=>{ if(libSel.has(id)) libSel.delete(id); else libSel.add(id); renderLib(); },
+        picked:()=>!!models.get(id)?.picked,onPick:v=>pickOne(id,v),
         src:()=>{ const m=models.get(id); return m?modelThumbSrc(m):null; },failed:()=>thumbJobs.failed.has(id),
         onPlace:()=>startPlacing({doc:{type:"model",model:id,r:0,s:1}}),onInfo:()=>openPreview({kind:"up",id}),
         build:()=>{ const m=models.get(id); return m?loadFresh(m):null; }}));
     }
   }
+  L.scrollTop=scroll;
   queueThumbs(); updateLibExtras();
 }
 $("tUp").onclick=()=>{libTab="up";renderLib();};
@@ -1164,15 +1240,18 @@ async function openPreview(ref){
   const view=el("div",{class:"pv-view"},el("div",{class:"pv-load",text:"Загружаю модель…"}));
   const actions=el("div",{class:"row pv-actions"}), confirmRow=el("div",{class:"row pv-confirm",hidden:""}), headRow=el("div",{class:"pv-head"},h2);
   const close=el("button",{class:"ghost",text:"✕","aria-label":"Закрыть",on:{click:closePreview}}); headRow.append(close);
+  const pickBox=el("input",{type:"checkbox",id:"pvPick"}), pickRow=el("label",{class:"pv-orig pv-pick"},pickBox,el("span",{text:"Выбрано"})), pickLine=el("div",{class:"meta pv-picked",text:"✓ Выбрано"});
+  pickBox.onchange=async()=>{ pickBox.disabled=true; const ok=await pickOne(ref.id,pickBox.checked); pickBox.disabled=false; msg.textContent=ok?"":"Не удалось изменить отметку."; upd(); };
   const dlg=el("div",{class:"panel pv-dlg",role:"dialog","aria-modal":"true","aria-labelledby":"pvTitle"},headRow,view,
     el("div",{class:"meta",text:"Крутите мышью или пальцем, колесо или щипок — масштаб."}),dimsEl,
-    sizeLine,compLine,compRow,folderLine,actions,confirmRow,msg);
+    sizeLine,compLine,compRow,folderLine,pickRow,pickLine,actions,confirmRow,msg);
   const root=el("div",{id:"pv",class:"pv-back"},dlg); document.body.append(root);
   root.addEventListener("pointerdown",e=>{ if(e.target===root) closePreview(); });
   const useOrig=el("input",{type:"checkbox",id:"pvUseOrig"}), recomp=el("button",{id:"pvRecomp",text:"Пережать заново"});
   const compSync=()=>{ const m=cur(); if(!m||!canWrite){ compRow.hidden=true; return; } compRow.hidden=false; const has=!!m.liteFile; useOrig.disabled=!has; useOrig.checked=!!m.useOrig; useOrig.parentNode.style.opacity=has?"":".5"; recomp.disabled=compressing(m); };
   const upd=()=>{ if(!cur()){ closePreview(); toast("Модель удалена."); return; } h2.textContent=title(); dimsEl.textContent=fmtDims(dimsNow()); const fo=folderOf(cur()); folderLine.textContent="Папка: "+(fo?folderPath(fo):"Все модели");
-    sizeLine.textContent="Скачивается: "+fmtSize(servedSize(cur())); compLine.textContent=compressText(cur()); compSync(); };
+    sizeLine.textContent="Скачивается: "+fmtSize(servedSize(cur())); compLine.textContent=compressText(cur()); compSync();
+    const on=!!cur().picked; pickRow.hidden=!canWrite; pickBox.checked=on; pickLine.hidden=canWrite||!on; };
   compRow.append(el("label",{class:"pv-orig",title:"Если после сжатия модель выглядит хуже, участники будут скачивать исходный файл"},useOrig,el("span",{text:"Отдавать оригинал вместо сжатой"})),recomp);
   useOrig.onchange=async()=>{ useOrig.disabled=true; try{ const r=await Sync.patchModel(ref.id,{useOrig:useOrig.checked}); if(r?.doc){ const oldFile=models.get(ref.id)?.file; models.set(ref.id,r.doc); if(oldFile!==r.doc.file) reloadModelItems(ref.id); } msg.textContent=useOrig.checked?"Теперь отдаётся оригинал.":"Теперь отдаётся сжатая модель."; }catch(e){ msg.textContent="Не удалось переключить."; } upd(); };
   recomp.onclick=async()=>{ recomp.disabled=true; try{ await Sync.recompress(ref.id); msg.textContent="Поставлена в очередь на сжатие."; }catch(e){ msg.textContent=e.code==="compression_off"?"Сжатие выключено на сервере.":"Не удалось поставить в очередь."; recomp.disabled=false; } };
@@ -1788,7 +1867,8 @@ function boot(){
   Sync.on("folder.updated",m=>{ if(validFolder(m.doc)){ folders.set(m.id,m.doc); renderLib(); } });
   Sync.on("folder.deleted",m=>{ folders.delete(m.id); if(libFolder===m.id) libFolder=null; for(const id of [...libSel]) if(!models.has(id)) libSel.delete(id); renderLib(); });
   Sync.on("model.added",m=>{ if(validModel(m.doc)){ models.set(m.id,m.doc); renderLib(); } });
-  Sync.on("model.updated",m=>{ if(validModel(m.doc)&&models.has(m.id)){ const was=folderOf(models.get(m.id)), oldFile=models.get(m.id).file; models.set(m.id,m.doc); if(oldFile!==m.doc.file) reloadModelItems(m.id); if(folderOf(m.doc)!==was) scheduleLib(); else cards.get("up:"+m.id)?.patch(); pv?.upd(); } });
+  Sync.on("model.updated",m=>applyModels([m]));
+  Sync.on("models.updated",m=>applyModels(Array.isArray(m.docs)?m.docs:[]));
   Sync.on("compress.progress",m=>{ compState={total:m.total|0,done:m.done|0}; updateLibExtras(); pv?.upd(); });
   Sync.on("model.deleted",m=>{ models.delete(m.id); modelCache.delete(m.id); modelReady.delete(m.id); renderLib(); pv?.upd(); });
   Sync.on("house.updated",m=>onHouseVersion(m.v,true));

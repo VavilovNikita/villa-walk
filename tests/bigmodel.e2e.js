@@ -1,5 +1,5 @@
 "use strict";
-/* E2E: big models (80 MB upload, progress, warning window, download, placeholder). Starts its own server on a temp data dir with a random key (never printed).
+/* E2E: big models (80 MB upload through the queue: warning window and progress; download, placeholder). Starts its own server on a temp data dir with a random key (never printed).
    Run: node tests/bigmodel.e2e.js   (needs playwright-core + a chromium in ~/.cache/ms-playwright) */
 const path = require("path"), fs = require("fs"), os = require("os"), crypto = require("crypto"), assert = require("assert");
 const { spawn } = require("child_process");
@@ -77,26 +77,26 @@ function bigGlb(bytes) {
     /* 1. 80 MB through the UI: warning window first (Cancel does nothing), then progress with % and speed */
     const big = path.join(DATA, "big80.glb"); fs.writeFileSync(big, bigGlb(80 * 1048576));
     await editor.setInputFiles("#upFiles", big);
-    await editor.waitForSelector("#bigWarn");
-    assert.match(await editor.locator("#bigWarn").textContent(), /Модель большая — у участников со слабым интернетом и на телефонах она будет грузиться долго/);
-    await editor.click("#bigWarn >> text=Отмена"); await editor.waitForSelector("#bigWarn", { state: "detached" });
+    await editor.waitForSelector(".pv-dlg");
+    assert.match(await editor.locator(".pv-dlg").textContent(), /1 файл больше 30 МБ \(80 МБ\)\. У участников со слабым интернетом и на телефонах такие модели грузятся долго/);
+    await editor.click(".pv-dlg >> text=Отмена"); await editor.waitForSelector(".pv-dlg", { state: "detached" });
     assert.strictEqual(Object.keys((await state()).models).length, 0, "cancel uploads nothing");
     await editor.setInputFiles("#upFiles", big);
-    await editor.waitForSelector("#bigWarn"); await editor.click("#bigWarn >> text=Загрузить");
+    await editor.waitForSelector(".pv-dlg"); await editor.click(".pv-dlg >> text=Загрузить всё");
     const seen = [];
     for (let i = 0; i < 400 && !(await editor.evaluate(() => document.querySelectorAll("#libList .card:not(.fcard)").length)); i++) {
-      const t = await editor.evaluate(() => { const b = document.getElementById("houseUp"); return b.hidden ? "" : document.getElementById("houseUpTxt").textContent; });
+      const t = await editor.evaluate(() => document.querySelector("#upq .upq-st")?.textContent || "");
       if (t) seen.push(t); await sleep(25);
     }
-    assert(seen.some(t => /\d+% · [\d.]+ МБ из 80 МБ · [\d.]+ МБ\/с/.test(t)), "progress with % and speed: " + seen.slice(0, 3).join(" | "));
+    assert(seen.some(t => /загружается \d+% · [\d,]+ МБ\/с/.test(t)), "progress with % and speed: " + [...new Set(seen)].slice(0, 5).join(" | "));
     step("80 MB upload: warning window, progress \"" + seen.filter(t => /%/.test(t)).pop() + "\"");
     await viewer.waitForSelector("#libList .card:not(.fcard)", { state: "attached" }).catch(() => {});
     const st = await state(), id = Object.keys(st.models)[0];
     assert.strictEqual(st.models[id].sizeBytes, fs.statSync(big).size);
     const up = path.join(DATA, "uploads");
     assert.deepStrictEqual(fs.readdirSync(up).filter(n => n.endsWith(".part")), [], "no temp file left");
-    assert(fs.readFileSync(path.join(up, st.models[id].file)).equals(fs.readFileSync(big)), "stored byte for byte");
-    const hd = await fetch(BASE + "/uploads/" + st.models[id].file, { method: "HEAD" });
+    assert(fs.readFileSync(path.join(up, st.models[id].origFile)).equals(fs.readFileSync(big)), "the original is stored byte for byte");
+    const hd = await fetch(BASE + "/uploads/" + st.models[id].origFile, { method: "HEAD" });
     assert.strictEqual(hd.headers.get("cache-control"), "public, max-age=31536000, immutable");
     step("stored unchanged, no .part left, Cache-Control: " + hd.headers.get("cache-control"));
 
@@ -120,7 +120,7 @@ function bigGlb(bytes) {
     await viewer.reload(); await viewer.waitForFunction(() => window.__villa && window.__villa().modelReady, null, { timeout: 90000 });
     step("reload: " + hits.length + " request(s) for the big file (cached by the browser)");
 
-    assert(!(await editor.evaluate(() => document.getElementById("bigWarn"))), "no leftover dialog");
+    assert.strictEqual(await editor.locator(".pv-dlg").count(), 0, "no leftover dialog");
     console.log("\nALL OK");
   } finally {
     await browser.close(); srv.kill("SIGTERM"); await sleep(500); try { fs.rmSync(DATA, { recursive: true, force: true }); } catch {}
