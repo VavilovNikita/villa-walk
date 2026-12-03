@@ -34,6 +34,10 @@ const step = m => console.log("• " + m);
     h.srv = srv2; for (let i = 0; i < 60; i++) { try { if ((await fetch(h.BASE + "/api/health")).ok) break; } catch {} await sleep(200); }
     assert.strictEqual(JSON.stringify((await h.state()).models), snap, "a second start changes nothing");
     step("old models are numbered once at start-up by upload time inside each folder; a second start is a no-op");
+    /* the counters begin at the current maximum of each folder (a database from before the counters), and are written once */
+    const Db = require("better-sqlite3"), counters = () => { const d = new Db(path.join(h.DATA, "villa.db"), { readonly: true }); try { return Object.fromEntries(d.prepare("SELECT id, data FROM docs WHERE coll='meta' AND id LIKE 'modelnum:%'").all().map(r => [r.id, JSON.parse(r.data).n])); } finally { d.close(); } };
+    assert.deepStrictEqual(counters(), { "modelnum:root": 3, ["modelnum:" + LEG.f]: 7 }, "counters start at each folder's current maximum: " + JSON.stringify(counters()));
+    step("first start with this version: every folder's counter = its current maximum");
 
     /* ---- 2. new models: max + 1 in the folder, the root has its own count ---- */
     const g = (n, c = [0.5, 0.5, 0.5]) => h.glbFile("m" + n + ".glb", 0.3 + n / 1000, 0.3, 0.3, c);
@@ -41,7 +45,7 @@ const step = m => console.log("• " + m);
     const a1 = await up(1, "Новая в корне", null); assert.strictEqual(await numOf(a1), 4);
     const a2 = await up(2, "Новая в папке", LEG.f); assert.strictEqual(await numOf(a2), 8);
     const a3 = await up(3, "Ещё в корне", null); assert.strictEqual(await numOf(a3), 5);
-    step("an upload gets max(num of its folder) + 1; the root counts on its own");
+    step("an upload gets the next number of its folder; the root counts on its own");
 
     /* two simultaneous uploads into one folder never share a number */
     const par = await Promise.all([10, 11, 12, 13, 14, 15].map(n => h.upload(g(n), "Пар " + n, LEG.f, "", "parallel" + n)));   // six editors at once
@@ -73,7 +77,8 @@ const step = m => console.log("• " + m);
     const pr = await h.api("PATCH", "/api/models/" + a3, { folder: T }); assert.strictEqual(pr.status, 200); assert.strictEqual(await numOf(a3), 5);
     assert.strictEqual((await h.api("PATCH", "/api/models/" + a3, { name: "Ещё в корне!" })).status, 200); assert.strictEqual(await numOf(a3), 5, "a rename keeps it");
     /* delete the folder, models go to the root (the end of its numbers) in the order of their numbers here */
-    const rootBefore = Math.max(0, ...Object.values(await numsIn(null)));
+    /* the root is empty now, but its counter remembers the highest number it handed out (5, to a3): the models continue from there, not from 1 */
+    const rootBefore = Math.max(5, ...Object.values(await numsIn(null)));
     assert.strictEqual((await h.api("DELETE", "/api/folders/" + T + "?mode=move")).status, 200);
     const back = [x1, x2, x3, one, a3]; const nn = await Promise.all(back.map(numOf));
     assert.deepStrictEqual(nn, [1, 2, 3, 4, 5].map(k => rootBefore + k), "folder deleted: its models follow in the root in their old order: " + nn);
@@ -91,6 +96,28 @@ const step = m => console.log("• " + m);
     const st = await h.state(), zf = Object.keys(st.folders).find(i => st.folders[i].name === "Из архива");
     assert.deepStrictEqual(Object.values(await numsIn(zf)).sort(), [1, 2, 3], "zip: 1, 2, 3 in the folder it created");
     step("models from a .zip are numbered inside the folder they land in");
+
+    /* ---- 4b. a number is never given twice: the counter only grows ---- */
+    const CF = (await (await h.api("POST", "/api/folders", { name: "Счётчик" })).json()).id;
+    const c1 = await up(50, "c1", CF), c2 = await up(51, "c2", CF), c3 = await up(52, "c3", CF);
+    assert.deepStrictEqual([await numOf(c1), await numOf(c2), await numOf(c3)], [1, 2, 3]);
+    assert.strictEqual((await h.api("DELETE", "/api/models/" + c3)).status, 200);   // the one with the biggest number
+    const c4 = await up(53, "c4", CF); assert.strictEqual(await numOf(c4), 4, "the number of the deleted model with the largest number is not handed out again");
+    assert.strictEqual((await h.api("DELETE", "/api/models/" + c4)).status, 200);
+    assert.strictEqual((await h.api("DELETE", "/api/models/" + c1)).status, 200); assert.strictEqual((await h.api("DELETE", "/api/models/" + c2)).status, 200);
+    h.srv.kill(); await sleep(500);
+    h.srv = spawn("node", ["server/index.js"], { cwd: h.ROOT, env: { ...process.env, PORT: String(h.PORT), DATA_DIR: h.DATA, EDIT_KEY: h.KEY, HOST: "127.0.0.1", COMPRESS: "off" }, stdio: "ignore" });
+    for (let i = 0; i < 60; i++) { try { if ((await fetch(h.BASE + "/api/health")).ok) break; } catch {} await sleep(200); }
+    const c5 = await up(54, "c5", CF); assert.strictEqual(await numOf(c5), 5, "the folder is empty and the server was restarted: numbering still continues");
+    /* a move takes numbers from the target's counter too: the model with the target's largest number was deleted, the moved one does not reuse it */
+    const mover = await up(55, "mover", null);
+    assert.strictEqual((await h.api("DELETE", "/api/models/" + c5)).status, 200);
+    assert.strictEqual((await h.api("POST", "/api/models/move", { ids: [mover], folder: CF })).status, 200);
+    assert.strictEqual(await numOf(mover), 6, "moved into a folder whose top number was deleted: the next one");
+    /* the root counts on its own, and a deleted folder's counter goes with it */
+    assert.strictEqual((await h.api("DELETE", "/api/folders/" + CF + "?mode=models")).status, 200);
+    assert(!("modelnum:" + CF in counters()), "a deleted folder leaves no counter behind");
+    step("the counter of a folder only grows: deleting the largest number, emptying the folder, restarting and moving in never reuse a number; a deleted folder's counter is removed");
 
     /* ---- 5. screens: the card, the search, the sort, the «i» window ---- */
     const viewer = await h.mkPage("viewer", null), editor = await h.mkPage("editor", h.KEY);

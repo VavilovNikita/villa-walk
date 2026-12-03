@@ -166,12 +166,13 @@ const ruTime = t => { const d = bangkok(t); return `${two(d.getUTCDate())}.${two
     step("«Отметить выбранными» / «Снять отметку»: one models.updated for the whole batch");
 
     /* ---- 4. the filter ---- */
+    const cpText = t => t.replace(/^№\d+ · /, "");   // the path line starts with the model's number since the numbering feature
     await viewer.click("#bPickOnly");
     assert.strictEqual(await viewer.locator("#libList .card:not(.fcard)").count(), 7);
     assert.strictEqual(await viewer.locator("#libList .fcard").count(), 0);
-    assert.strictEqual(await card(viewer, "NUL").locator(".cp").textContent(), "Кухня: остров.");
-    assert.strictEqual(await card(viewer, "раковина").locator(".cp").textContent(), "Санузел › Раковины");
-    assert.strictEqual(await card(viewer, "Стол: белый?").locator(".cp").textContent(), "Все модели");
+    assert.strictEqual(cpText(await card(viewer, "NUL").locator(".cp").textContent()), "Кухня: остров.");
+    assert.strictEqual(cpText(await card(viewer, "раковина").locator(".cp").textContent()), "Санузел › Раковины");
+    assert.strictEqual(cpText(await card(viewer, "Стол: белый?").locator(".cp").textContent()), "Все модели");
     await viewer.fill("#libSearch", "nul"); assert.strictEqual(await viewer.locator("#libList .card:not(.fcard)").count(), 1); await viewer.fill("#libSearch", "");
     assert.strictEqual(await text(viewer, "#pickWarn"), "У 1 модели нет превью — её не будет в архиве, только в списке.");
     assert.match(await text(editor, "#pickWarn"), /^У 1 модели нет превью.*«i» → «Обновить превью»\.$/);

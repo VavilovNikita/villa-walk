@@ -94,14 +94,14 @@ function createFolders({ app, getDoc, putDoc, del, collection, broadcast, keyOk,
       const used = Object.values(collection("items")).filter(it => it.model && inside.includes(it.model)).length;
       if (used) return reply.code(409).send({ error: "in_use", models: inside.length, items: used });
       for (const m of inside) deleteModel(m, models[m]);
-      for (const f of [...ids].reverse()) { del("folders", f); broadcast({ t: "folder.deleted", id: f }); }
+      for (const f of [...ids].reverse()) { del("folders", f); nums.forget(f); broadcast({ t: "folder.deleted", id: f }); }
       return { ok: true, deleted: inside.length };
     }
     for (const c of childrenOf(id, map)) { const d = { ...collection("folders")[c], parent, at: Date.now() }; putDoc("folders", c, d); broadcast({ t: "folder.updated", id: c, doc: out(d) }); }
     /* the models go to the end of the parent's numbers, in the order of their numbers here */
     const moved = nums.moveInto(Object.keys(models).filter(m => (models[m].folder || null) === id), parent);
     for (const [m, next] of moved) broadcast({ t: "model.updated", id: m, doc: modelOut(next) });
-    del("folders", id); broadcast({ t: "folder.deleted", id });
+    del("folders", id); nums.forget(id); broadcast({ t: "folder.deleted", id });
     return { ok: true, moved: moved.length };
   });
 

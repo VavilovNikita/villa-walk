@@ -64,6 +64,8 @@ function open(){
       case "presence": { const p=S.peerMap.get(m.peerId); if(p) p.presence=m.d; break; }
       case "item.set": if(!staleEcho(m.id,m.doc)) emit(m.t,m); break;
       case "items.set": m.items=(m.items||[]).filter(e=>!(e&&staleEcho(e.id,e.doc))); if(m.items.length) emit(m.t,m); break;
+      /* a preset was applied: the whole set of items is replaced; our own writes still in flight refer to items that are gone */
+      case "items.replaced": inflight.clear(); emit(m.t,m); break;
       case "error": console.warn("server rejected",m.ref,m.code); emit("error",m); loadState(); break;
       default: emit(m.t,m);
     }
@@ -93,7 +95,7 @@ S.commitItems=list=>{ let ok=true; for(let i=0;i<list.length;i+=40){ const part=
 S.removeItems=ids=>{ let ok=true; for(let i=0;i<ids.length;i+=100) ok=send({t:"items.delete",ids:ids.slice(i,i+100)})&&ok; return ok; };
 
 async function api(method,url,body,extra){
-  const r=await fetch(url,{method,body,headers:Object.assign({"x-edit-key":key,"x-uid":profile.uid},extra)});
+  const r=await fetch(url,{method,body,headers:Object.assign({"x-edit-key":key,"x-uid":profile.uid,"x-name":encodeURIComponent(profile.name||"")},extra)});
   const j=await r.json().catch(()=>({}));
   if(!r.ok){ const e=new Error(j.error||("http "+r.status)); e.code=j.error||String(r.status); throw e; }
   return j;
@@ -143,6 +145,15 @@ S.catalog=async()=>{ const r=await fetch(Env.url("/api/catalog"),{cache:"no-stor
 S.houseInfo=async()=>{ const r=await fetch(Env.url("/api/house"),{cache:"no-store",headers:{"x-edit-key":key}}); if(!r.ok) throw new Error("http "+r.status); return r.json(); };
 S.restoreHouse=name=>api("POST",Env.url("/api/house/restore"),JSON.stringify({name}),{"content-type":"application/json"});
 S.uploadHouse=(file,onProgress)=>{ const fd=new FormData(); fd.append("file",file,file.name); return xhrPost(Env.url("/api/house"),fd,onProgress); };
+
+/* furniture presets: the list is open to everybody, everything else is the editor's; the server takes the snapshot of the scene itself */
+const J={"content-type":"application/json"}, pu=id=>Env.url("/api/presets")+(id?"/"+encodeURIComponent(id):"");
+S.presets=async()=>{ const r=await fetch(pu(),{cache:"no-store"}); if(!r.ok) throw new Error("http "+r.status); return r.json(); };
+S.savePreset=name=>api("POST",pu(),JSON.stringify({name}),J);
+S.renamePreset=(id,name)=>api("PATCH",pu(id),JSON.stringify({name}),J);
+S.overwritePreset=id=>api("PATCH",pu(id),JSON.stringify({overwrite:true}),J);
+S.deletePreset=id=>api("DELETE",pu(id));
+S.applyPreset=id=>api("POST",pu(id)+"/apply","{}",J);
 
 /* training environment only */
 S.resetSandbox=library=>api("POST",Env.url("/api/sandbox/reset"),JSON.stringify({library:!!library}),{"content-type":"application/json"});

@@ -293,6 +293,11 @@ body.dragging{cursor:grabbing;user-select:none;-webkit-user-select:none}
   #tools .bar button .nm{display:none}
   #lib{top:auto;bottom:calc(60px + env(safe-area-inset-bottom,0px));width:calc(100vw - 24px);max-height:42vh}
   #ctx{top:auto;bottom:calc(60px + env(safe-area-inset-bottom,0px));width:calc(100vw - 24px);max-height:46vh;right:12px}
+  /* the top bar is one row that scrolls sideways (it used to wrap to two or three rows and the people panel, which sits below one row, covered its second row) */
+  #top{flex-wrap:nowrap;overflow-x:auto;gap:4px;padding:6px}
+  #top h1{display:none}
+  #top>*{flex:none}
+  #top button{padding-left:10px;padding-right:10px;white-space:nowrap}
   #people{top:calc(62px + env(safe-area-inset-top,0px));left:12px;right:auto;max-width:calc(100vw - 24px)}
   #hint{font-size:12px}
   #banner{top:calc(110px + env(safe-area-inset-top,0px))}
@@ -320,6 +325,28 @@ html.sandbox #sandboxBar{position:absolute;top:-26px}
 #sandboxBar button{flex:none;margin-left:10px;min-height:0;height:20px;padding:0 8px;border:1px solid rgba(255,255,255,.85);border-radius:4px;background:transparent;color:#fff;font:600 12px/1 var(--f-ui);cursor:pointer}
 #sandboxBar button:hover{background:rgba(255,255,255,.2)}
 .sb-check{display:flex;gap:8px;align-items:flex-start;margin:10px 0 2px;font-size:13px}
+/* furniture variants window */
+.presets-dlg{width:min(560px,100%);gap:10px}
+.presets-dlg h2{margin:0}
+.pr-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.pr-save,.pr-top,.pr-btns{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.pr-save input,.pr-top input{flex:1 1 180px;min-width:0}
+.pr-list{display:flex;flex-direction:column;gap:6px;overflow:auto;min-height:60px}
+.pr-row{border:1px solid var(--line,rgba(127,127,127,.35));border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:4px}
+.pr-row.cur{border-color:#2f9e86}
+.pr-name{font-weight:600;overflow-wrap:anywhere}
+.pr-badge{font-size:12px;padding:1px 7px;border-radius:10px;background:#2f9e86;color:#fff}
+.pr-badge.mod{background:#c28a5a}
+.pr-err{color:#c4423a;font-size:13px}
+.pr-auto{border-top:1px solid rgba(127,127,127,.3);padding-top:6px}
+.pr-auto summary{cursor:pointer;font-weight:600;margin-bottom:6px}
+.pr-auto .pr-row{margin-top:6px}
+@media (max-width:720px){
+  #presetsDlg{padding:0}
+  .presets-dlg{width:100%;height:100%;max-height:100%;border-radius:0}
+  .pr-btns button,.pr-save button,.pr-top button{min-height:44px}
+  .pr-list{flex:1}
+}
 @media (prefers-reduced-motion: reduce){*{transition:none!important}}
 </style>
 </head>
@@ -337,6 +364,7 @@ html.sandbox #sandboxBar{position:absolute;top:-26px}
   <button id="bRoof" aria-pressed="false" title="Показать или скрыть крышу и потолки">Крыша</button>
   <button id="bTop" class="ghost" title="Вид сверху">Сверху</button>
   <button id="bLib" class="ghost" aria-expanded="true">Мебель</button>
+  <button id="bPresets" class="ghost" title="Варианты расстановки мебели: сохранить и сравнить">Варианты</button>
   <button id="bHouse" class="ghost" hidden title="Заменить 3D-модель дома (.glb) для всех участников">Обновить модель дома</button>
   <button id="bHist" class="ghost" hidden aria-expanded="false">История версий</button>
   <input id="houseIn" type="file" accept=".glb" hidden>

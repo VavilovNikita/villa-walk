@@ -57,6 +57,7 @@ const num = (v, lim = 200) => typeof v === "number" && Number.isFinite(v) && Mat
 const vec3 = v => Array.isArray(v) && v.length === 3 && v.every(x => num(x, 1000));
 const bad = () => { throw new Error("invalid"); };
 let textures = null; // set once the app exists (server/textures.js)
+let presets = null;  // server/presets.js
 const texDoc = v => textures.texDoc(v);
 
 const ID = /^[a-z0-9]{6,20}$/;
@@ -180,7 +181,7 @@ app.register(require("@fastify/multipart"), { limits: { fileSize: MAX_MODEL_BYTE
 /* models saved before thumbnails, folders or the "picked" mark have no such fields: expose the empty values without touching the stored rows */
 const modelOut = d => ({ thumb: null, thumbAt: null, folder: null, picked: false, num: null, ...d });
 /* the number of a model inside its folder (server/modelnum.js); models of an older version get theirs now, by upload time, once */
-const nums = require("./modelnum").createModelNum({ collection, getDoc, putDoc, transaction: fn => db.transaction(fn)() });
+const nums = require("./modelnum").createModelNum({ collection, getDoc, putDoc, transaction: fn => db.transaction(fn)(), del: (c, id) => q.del.run(c, id) });
 { const n = nums.seed(); if (n) console.log("models: numbered " + n + " model(s) that had no number"); }
 /* what the catalog page needs and nothing else (no scene, items, paint, textures): the models, the folders, and whether the key it sent is the editor's */
 app.get("/api/catalog", async (req, reply) => {
@@ -468,6 +469,11 @@ textures = require("./textures").createTextures({
   keyOk, idOk, ID, clean, isObj, num, HEX, maxBytes: MAX_TEX_BYTES,
 });
 
+/* ---- furniture presets: the whole scene's items saved under a name, applied by the server in one transaction ---- */
+presets = require("./presets").createPresets({
+  app, db, getDoc, putDoc, del: (c, id) => q.del.run(c, id), collection, broadcast: m => broadcast(m), keyOk, idOk, ID, clean, isObj, itemOut, MAX_ITEMS,
+});
+
 /* ---- training environment only: these routes do not exist elsewhere (404) ---- */
 if (SANDBOX) {
   app.post("/api/sandbox/reset", async (req, reply) => {
@@ -495,7 +501,11 @@ if (BASE) root.get(BASE, (req, reply) => reply.redirect(BASE + "/" + (req.url.in
 function resetSandbox(library) {
   db.transaction(() => {
     for (const c of ["paint", "parts", "items", "swatches"]) db.prepare("DELETE FROM docs WHERE coll=?").run(c);
-    if (library) for (const c of ["models", "folders", "textures"]) db.prepare("DELETE FROM docs WHERE coll=?").run(c);
+    presets.clear();   // the saved variants and the "applied last" mark go with the scene
+    if (library) {
+      for (const c of ["models", "folders", "textures"]) db.prepare("DELETE FROM docs WHERE coll=?").run(c);
+      db.prepare("DELETE FROM docs WHERE coll='meta' AND id LIKE 'modelnum:%'").run();   // the numbers of the models start again with the library
+    }
   })();
   if (library) for (const n of fs.readdirSync(UPLOADS)) fs.rmSync(path.join(UPLOADS, n), { recursive: true, force: true });
   broadcast({ t: "sandbox.reset", library });

@@ -240,6 +240,7 @@ $("bRoof").onclick=()=>setRoof(!roofShown);
 
 addEventListener("keydown",e=>{
   if(e.target.closest&&e.target.closest("input,select,textarea")) return;
+  if($("presetsDlg")) return;   // the variants window is open: its buttons are not the scene's shortcuts
   walk.keys[e.code]=true;
   if((e.ctrlKey||e.metaKey)&&e.code==="KeyZ"){ e.preventDefault(); doUndo(); return; }
   if(e.ctrlKey||e.metaKey||e.altKey||e.repeat) return;
@@ -1760,6 +1761,132 @@ function sandboxDialog({title,text,ok,danger,check}){
     document.addEventListener("keydown",key,true); noB.focus();
   });
 }
+/* ---------------- furniture variants (presets): the whole set of items saved under a name ---------------- */
+const PRESET_ERR={forbidden:"Менять варианты может только редактор.",name_taken:"Вариант с таким именем уже есть.",too_many_presets:"Можно хранить не больше 50 вариантов: удалите ненужный.",
+  invalid:"Имя: от 1 до 60 символов.",not_found:"Этого варианта уже нет (его удалили).",auto_preset:"Автосохранение не переименовывают и не перезаписывают.",network:"Нет связи с сервером. Повторите."};
+const presetErr=e=>PRESET_ERR[e&&e.code]||"Не получилось ("+((e&&e.message)||"ошибка")+").";
+const presetDoneText=(name,applied,skipped)=>"Применён «"+name+"»: "+plural(applied,"предмет","предмета","предметов")+(skipped?", "+skipped+" пропущено — их моделей больше нет в библиотеке":"");
+/* every open tab: the items are replaced where they stand (camera, mode, walk position, tool stay); what refers to the old items is dropped */
+function onItemsReplaced(m){
+  if(xf) xf.cancel();
+  if(placing) cancelPlacing();
+  if(ptr.drag){ ptr.drag=null; orbit.enabled=(mode==="orbit"); }
+  ptr.down=null;
+  undo.length=0; undoKey=null;   // Ctrl+Z would point at items that are no longer there
+  select(null);
+  const next=m.items&&typeof m.items==="object"?m.items:{};
+  for(const id of [...items.keys()]) if(!(id in next)) dropItem(id);
+  for(const[id,v]of Object.entries(next)) if(validItem(v)) syncItem(id,v);
+  renderCtx(true); renderLib(); renderTools(); updateHint();
+  const p=m.preset||{};
+  if(p.by!==myId) toast(presetDoneText(p.name||"",p.applied|0,p.skipped|0));   // the one who pressed Apply gets the same text from the server's answer
+  presetsChanged();
+}
+let presetData={presets:[],current:null}, presetReload=0;
+function presetsChanged(){
+  if(!$("presetsDlg")) return;
+  clearTimeout(presetReload); presetReload=setTimeout(()=>refreshPresets(),120);
+}
+async function refreshPresets(){
+  try{ const d=await Sync.presets(); presetData=d; }catch(e){ console.warn("presets",e); }
+  if($("presetsDlg")) renderPresets();
+}
+let presetUi={saving:false,saveErr:"",rename:null,errs:{},busy:false,autoOpen:false};
+function closePresets(){ const d=$("presetsDlg"); if(!d) return; document.removeEventListener("keydown",presetKey); const prev=d._prev; d.remove(); try{ prev&&prev.focus(); }catch{} }
+function presetKey(e){
+  if(e.key!=="Escape"||$("sandboxDlg")) return;
+  if(e.target.closest&&e.target.closest("input")){ if(presetUi.saving||presetUi.rename){ presetUi.saving=false; presetUi.rename=null; renderPresets(); } return; }
+  closePresets();
+}
+function openPresets(){
+  if($("presetsDlg")) return;
+  presetUi={saving:false,saveErr:"",rename:null,errs:{},busy:false,autoOpen:false};
+  const back=el("div",{class:"pv-back",id:"presetsDlg"},el("div",{class:"panel pv-dlg presets-dlg",role:"dialog","aria-modal":"true","aria-labelledby":"presetsTitle"}));
+  back._prev=document.activeElement; back.addEventListener("pointerdown",e=>{ if(e.target===back) closePresets(); });
+  document.body.append(back); document.addEventListener("keydown",presetKey);
+  renderPresets(); refreshPresets();
+}
+function presetMeta(p){
+  const who=p.byName||"", when=fmtDate(p.at);
+  return plural(p.count,"предмет","предмета","предметов")+" · "+(who?who+", ":"")+when;
+}
+async function presetAct(id,fn,after){
+  if(presetUi.busy) return; presetUi.busy=true; presetUi.errs[id]=""; renderPresets();
+  try{ const r=await fn(); presetUi.busy=false; if(after) after(r); }
+  catch(e){ presetUi.busy=false; presetUi.errs[id]=presetErr(e); }
+  await refreshPresets();
+}
+function renderPresets(){
+  const dlg=document.querySelector("#presetsDlg .presets-dlg"); if(!dlg) return;
+  const keepFocus=document.activeElement&&document.activeElement.dataset&&document.activeElement.dataset.f, keepVal=document.activeElement&&document.activeElement.tagName==="INPUT"?document.activeElement.value:null;
+  dlg.textContent="";
+  const edit=canWrite, cur=presetData.current, manual=presetData.presets.filter(p=>!p.auto), autos=presetData.presets.filter(p=>p.auto);
+  dlg.append(el("div",{class:"pr-head"},el("h2",{id:"presetsTitle",text:"Варианты расстановки"}),el("button",{class:"ghost",text:"Закрыть","aria-label":"Закрыть",on:{click:closePresets}})));
+  dlg.append(el("div",{class:"meta",text:"В вариант входит вся мебель; покраска дома, цвета и модели не меняются. Варианты общие для всех."+(edit?"":" Менять их может только редактор.")}));
+  if(edit){
+    if(presetUi.saving){
+      const inp=el("input",{type:"text",maxlength:"60",placeholder:"Название, например «Без шкафа в спальне»","aria-label":"Название варианта","data-f":"save"});
+      const go=()=>{ const name=inp.value.trim(); if(!name){ presetUi.saveErr=PRESET_ERR.invalid; renderPresets(); return; }
+        presetUi.busy=true; presetUi.saveErr=""; renderPresets();
+        Sync.savePreset(name).then(()=>{ presetUi.busy=false; presetUi.saving=false; toast("Сохранено: «"+name+"»"); refreshPresets(); },e=>{ presetUi.busy=false; presetUi.saveErr=presetErr(e); presetUi.saveVal=name; renderPresets(); }); };
+      inp.addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); go(); } });
+      inp.value=presetUi.saveVal||"";
+      dlg.append(el("div",{class:"pr-save"},inp,el("button",{text:"Сохранить",on:{click:go}}),el("button",{class:"ghost",text:"Отмена",on:{click:()=>{ presetUi.saving=false; presetUi.saveErr=""; presetUi.saveVal=""; renderPresets(); }}})));
+      if(presetUi.busy) dlg.querySelectorAll(".pr-save button,.pr-save input").forEach(b=>b.disabled=true);
+    } else dlg.append(el("div",{class:"pr-save"},el("button",{text:"Сохранить текущую как…","data-f":"savebtn",on:{click:()=>{ presetUi.saving=true; presetUi.saveVal=""; renderPresets(); }}})));
+    if(presetUi.saveErr) dlg.append(el("div",{class:"pr-err",role:"alert",text:presetUi.saveErr}));
+  }
+  const row=p=>{
+    const isCur=cur&&cur.id===p.id, r=el("div",{class:"pr-row"+(isCur?" cur":"")});
+    const top=el("div",{class:"pr-top"});
+    if(presetUi.rename===p.id){
+      const inp=el("input",{type:"text",maxlength:"60","aria-label":"Новое название","data-f":"ren"}); inp.value=presetUi.renameVal!=null?presetUi.renameVal:p.name;
+      const go=()=>{ const name=inp.value.trim(); if(!name){ presetUi.errs[p.id]=PRESET_ERR.invalid; renderPresets(); return; }
+        presetAct(p.id,()=>Sync.renamePreset(p.id,name),()=>{ presetUi.rename=null; presetUi.renameVal=null; }).then(()=>{ if(presetUi.errs[p.id]){ presetUi.renameVal=name; renderPresets(); } }); };
+      inp.addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); go(); } });
+      top.append(inp,el("button",{text:"Сохранить",on:{click:go}}),el("button",{class:"ghost",text:"Отмена",on:{click:()=>{ presetUi.rename=null; presetUi.renameVal=null; renderPresets(); }}}));
+    } else {
+      top.append(el("span",{class:"pr-name",text:p.name}));
+      if(isCur) top.append(el("span",{class:"pr-badge"+(cur.modified?" mod":""),text:cur.modified?"применён, изменено после применения":"применён"}));
+    }
+    r.append(top,el("div",{class:"meta",text:presetMeta(p)}));
+    if(edit&&presetUi.rename!==p.id){
+      const b=[el("button",{text:"Применить",on:{click:()=>doApply(p)}})];
+      if(!p.auto) b.push(el("button",{class:"ghost",text:"Перезаписать",on:{click:()=>doOverwrite(p)}}),el("button",{class:"ghost",text:"Переименовать",on:{click:()=>{ presetUi.rename=p.id; presetUi.renameVal=null; renderPresets(); }}}));
+      b.push(el("button",{class:"ghost danger",text:"Удалить",on:{click:()=>doDelete(p)}}));
+      r.append(el("div",{class:"pr-btns"},...b));
+    }
+    if(presetUi.errs[p.id]) r.append(el("div",{class:"pr-err",role:"alert",text:presetUi.errs[p.id]}));
+    return r;
+  };
+  const list=el("div",{class:"pr-list"});
+  if(!manual.length) list.append(el("div",{class:"meta",text:"Пока нет сохранённых вариантов."+(edit?" Расставьте мебель и нажмите «Сохранить текущую как…».":"")}));
+  manual.forEach(p=>list.append(row(p)));
+  dlg.append(list);
+  if(autos.length){
+    const det=el("details",{class:"pr-auto"},el("summary",{text:"Автосохранения ("+autos.length+")"}),el("div",{class:"meta",text:"Перед каждым применением текущая расстановка сохраняется сюда; хранятся последние 5."}));
+    if(presetUi.autoOpen) det.open=true;
+    det.addEventListener("toggle",()=>{ presetUi.autoOpen=det.open; });
+    autos.forEach(p=>det.append(row(p))); dlg.append(det);
+  }
+  if(keepFocus){ const t=dlg.querySelector('[data-f="'+keepFocus+'"]'); if(t){ if(keepVal!=null&&t.tagName==="INPUT") t.value=keepVal; t.focus(); } }
+  else if(presetUi.saving||presetUi.rename) { const t=dlg.querySelector("input"); if(t) t.focus(); }
+}
+async function doApply(p){
+  const n=items.size;
+  if(!await sandboxDialog({title:"Применить «"+p.name+"»?",text:"Вся мебель на вилле будет заменена вариантом «"+p.name+"» ("+plural(p.count,"предмет","предмета","предметов")+") — у всех участников сразу."+
+    " Текущая расстановка ("+plural(n,"предмет","предмета","предметов")+") сначала сохранится в «Автосохранения», оттуда её можно вернуть. Ctrl+Z применение не отменит: очередь отмены у всех будет очищена.",ok:"Применить"})) return;
+  presetAct(p.id,()=>Sync.applyPreset(p.id),r=>toast(presetDoneText(r.name||p.name,r.applied|0,r.skipped|0)));
+}
+async function doOverwrite(p){
+  if(!await sandboxDialog({title:"Перезаписать «"+p.name+"»?",text:"Вариант «"+p.name+"» ("+plural(p.count,"предмет","предмета","предметов")+") будет заменён текущей расстановкой ("+plural(items.size,"предмет","предмета","предметов")+"). Прежнее содержимое варианта вернуть нельзя.",ok:"Перезаписать",danger:true})) return;
+  presetAct(p.id,()=>Sync.overwritePreset(p.id),()=>toast("Перезаписан: «"+p.name+"»"));
+}
+async function doDelete(p){
+  if(!await sandboxDialog({title:"Удалить «"+p.name+"»?",text:"Вариант «"+p.name+"» будет удалён для всех. Расстановка на вилле не изменится.",ok:"Удалить",danger:true})) return;
+  presetAct(p.id,()=>Sync.deletePreset(p.id),()=>toast("Удалён: «"+p.name+"»"));
+}
+$("bPresets").onclick=openPresets;
 function fmtDate(t){ return new Date(t).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}); }
 async function renderHist(){
   const box=$("houseHist"); box.hidden=false; $("bHist").setAttribute("aria-expanded","true");
@@ -1814,6 +1941,8 @@ function boot(){
   Sync.on("compress.progress",m=>{ compState={total:m.total|0,done:m.done|0}; updateLibExtras(); pv?.upd(); });
   Sync.on("model.deleted",m=>{ models.delete(m.id); modelCache.delete(m.id); modelReady.delete(m.id); renderLib(); pv?.upd(); });
   Sync.on("house.updated",m=>onHouseVersion(m.v,true));
+  Sync.on("items.replaced",onItemsReplaced);
+  for(const t of ["preset.added","preset.updated","preset.deleted"]) Sync.on(t,()=>presetsChanged());
   Sync.on("sandbox.reset",()=>{ toast("Тренировочная среда сброшена. Перезагружаю сцену…"); setTimeout(()=>location.reload(),600); });
   Sync.on("texture.added",m=>{ if(validTex(m.doc)){ Tex.library.set(m.id,m.doc); libVer++; renderLib(); renderCtx(); renderTools(); } });
   Sync.on("texture.updated",m=>{ if(validTex(m.doc)&&Tex.library.has(m.id)){ Tex.library.set(m.id,m.doc); libVer++; applyAllPaint(); refreshItemTex(); renderLib(); renderCtx(); renderTools(); ti?.upd(); } });
