@@ -44,6 +44,7 @@ Object.assign(sun.shadow.camera,{left:-18,right:18,top:18,bottom:-18,near:1,far:
 sun.target.position.set(4.6,0,-1); scene.add(sun,sun.target);
 for(const x of [2.3,7.0]){ const l=new THREE.PointLight(0xfff0dd,0.55,8); l.position.set(x,2.0,-3.3); scene.add(l); }
 
+let videoBusy=false;   // the video window renders by itself (video.js): the normal loop stands still
 function resize(){ if(videoBusy) return; const w=innerWidth,h=innerHeight-(Env.sandbox?26:0); renderer.setSize(w,h); camera.aspect=w/h; camera.updateProjectionMatrix(); }
 addEventListener("resize",resize); resize();
 
@@ -360,7 +361,6 @@ const r2=v=>Math.round(v*1000)/1000;
 
 /* ---------------- loop ---------------- */
 const clock=new THREE.Clock();
-let videoBusy=false;   // the video window renders by itself (video.js): the normal loop stands still
 function tick(){
   const dt=Math.min(clock.getDelta(),0.05);
   if(videoBusy){ requestAnimationFrame(tick); return; }

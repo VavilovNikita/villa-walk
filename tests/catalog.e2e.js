@@ -59,7 +59,7 @@ const step = m => console.log("• " + m);
     assert.strictEqual((await h.state()).models[a].picked, true, "picked saved on the server");
     await ed.locator("#bPick").click();
     assert.strictEqual(await ed.locator("#grid .card").count(), 1, "only picked");
-    assert(/Скачать выбранные \(1\)/.test(await ed.locator("#bZip").innerText()), "zip button count");
+    assert.strictEqual((await ed.locator("#bZip").innerText()).trim(), "Скачать картинки", "the zip button no longer counts marked models: it downloads a variant");
     await ed.locator("#bPick").click();
     step("pick mark by the editor, only-picked filter");
 

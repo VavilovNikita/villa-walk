@@ -69,8 +69,10 @@ const step = m => console.log("• " + m);
     /* ---- 3. the window: a viewer sees the list, the editor works through confirmations ---- */
     await P("POST", IDA + "/apply", {});   // back to the preset
     await vw.click("#bPresets"); await vw.waitForSelector("#presetsDlg .pr-row");
-    assert.strictEqual(await vw.locator("#presetsDlg .pr-btns").count(), 0, "a viewer sees no buttons");
-    assert.strictEqual(await vw.locator("#presetsDlg .pr-save").count(), 0);
+    const vbtns = await vw.locator("#presetsDlg button").allTextContents();
+    for (const t of ["Применить", "Перезаписать", "Переименовать", "Удалить", "Сохранить", "Видео"]) assert(!vbtns.some(x => x.includes(t)), "a viewer has no «" + t + "» button: " + vbtns);
+    assert(vbtns.includes("Скачать картинки моделей"), "a viewer can download the model pictures: " + vbtns);
+    assert.strictEqual(await vw.locator("#presetsDlg .pr-save input").count(), 0, "no save form for a viewer");
     assert.match(await vw.locator("#presetsDlg .pr-row.cur .pr-badge").textContent(), /^применён$/);
     await vw.keyboard.press("Escape"); await vw.waitForSelector("#presetsDlg", { state: "detached" });
     step("a viewer sees the list and the «applied» mark, no buttons");

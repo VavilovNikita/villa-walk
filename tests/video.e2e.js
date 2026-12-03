@@ -81,7 +81,7 @@ const step = m => console.log("• " + m);
 
     /* ---- 4. a short recording: 2 points, 1 s, 640x360 ---- */
     const rec = await p1.evaluate(async () => {
-      const v = window.__video; if (!v.canRecord()) return { skip: true };
+      const v = window.__video; if (!v.canRecord) return { skip: true };
       v._set({ name: "t", fov: 60, points: [{ p: [0, 5, 12], t: [0, 1, 0], dur: 1, hold: 0, roof: false }, { p: [4, 5, 10], t: [0, 1, 0], dur: 1, hold: 0, roof: false }] }, { res: "640x360", fps: 30 });
       const r = await v._record(); return { size: r.blob.size, type: r.blob.type, seconds: r.seconds, frames: r.frames, fps: r.fps, mime: r.mime };
     });
