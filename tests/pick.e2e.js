@@ -93,8 +93,6 @@ const ruTime = t => { const d = bangkok(t); return `${two(d.getUTCDate())}.${two
     const editor = await open("editor", KEY), second = await open("second", KEY), viewer = await open("viewer", null);
     for (const p of [second, viewer]) await p.evaluate(() => { window.__noReload = 1; });
     await countIs(viewer, 0);
-    assert(await viewer.locator("#bPickZip").isDisabled() && await editor.locator("#bPickZip").isDisabled(), "nothing to download");
-    assert.strictEqual(await text(viewer, "#bPickZip"), "Скачать изображения (0)");
     assert(!(await viewer.locator("#bPickClear").isVisible()) && await editor.locator("#bPickClear").isVisible() && await editor.locator("#bPickClear").isDisabled());
 
     /* ---- 1. the editor marks one model ---- */
@@ -174,8 +172,6 @@ const ruTime = t => { const d = bangkok(t); return `${two(d.getUTCDate())}.${two
     assert.strictEqual(cpText(await card(viewer, "раковина").locator(".cp").textContent()), "Санузел › Раковины");
     assert.strictEqual(cpText(await card(viewer, "Стол: белый?").locator(".cp").textContent()), "Все модели");
     await viewer.fill("#libSearch", "nul"); assert.strictEqual(await viewer.locator("#libList .card:not(.fcard)").count(), 1); await viewer.fill("#libSearch", "");
-    assert.strictEqual(await text(viewer, "#pickWarn"), "У 1 модели нет превью — её не будет в архиве, только в списке.");
-    assert.match(await text(editor, "#pickWarn"), /^У 1 модели нет превью.*«i» → «Обновить превью»\.$/);
     await editor.click("#bPickOnly");
     await card(editor, "NUL").locator(".card-pick").click();
     await editor.waitForFunction(() => document.querySelectorAll("#libList .card:not(.fcard)").length === 6);
@@ -198,25 +194,16 @@ const ruTime = t => { const d = bangkok(t); return `${two(d.getUTCDate())}.${two
     await editor.keyboard.press("Escape"); await viewer.keyboard.press("Escape"); await editor.click("#bPickOnly"); await countIs(viewer, 7);
     step("the «i» window: a switch for the editor, a line for a viewer, live");
 
-    /* ---- 6. the viewer downloads; the button's states ---- */
-    const ZIP_URL = /\/api\/models\/picked\.zip/;
-    const failWith = async (handler, expected) => { await viewer.route(ZIP_URL, handler); await viewer.click("#bPickZip"); await viewer.waitForFunction(t => document.getElementById("pickErr").textContent === t, expected); await viewer.unroute(ZIP_URL); };
-    await failWith(rt => rt.fulfill({ status: 409, contentType: "application/json", body: '{"error":"nothing_picked"}' }), "Ничего не выбрано");
-    await failWith(rt => rt.abort("connectionreset"), "Не удалось скачать, попробуйте ещё раз");
-    await viewer.route(ZIP_URL, async rt => { await sleep(900); await rt.continue(); });
-    const dl = viewer.waitForEvent("download");
-    await viewer.click("#bPickZip");
-    assert.strictEqual(await text(viewer, "#bPickZip"), "Готовлю архив…"); assert(await viewer.locator("#bPickZip").isDisabled());
-    assert(!(await viewer.locator("#pickErr").isVisible()), "the old error is gone");
-    const download = await dl; await viewer.unroute(ZIP_URL);
+    /* ---- 6. the interface has no download button for the marked models any more (the archive comes from a preset, tests/modelszip.e2e.js);
+            the deprecated route still answers the same ---- */
+    for (const sel of ["#bPickZip", "#pickWarn"]) assert.strictEqual(await viewer.locator(sel).count() + await editor.locator(sel).count(), 0, sel + " is gone from the page");
     const today = bangkok(Date.now()).toISOString().slice(0, 10);
-    assert.strictEqual(download.suggestedFilename(), `vybrannye-modeli-${today}.zip`);
-    const file = path.join(TMP, "dl.zip"); await download.saveAs(file);
-    await viewer.waitForFunction(() => document.getElementById("bPickZip").textContent === "Скачать изображения (7)" && !document.getElementById("bPickZip").disabled);
     const head = await fetch(BASE + "/api/models/picked.zip");
+    assert.strictEqual(head.status, 200);
     assert.strictEqual(head.headers.get("content-disposition"), `attachment; filename="vybrannye-modeli-${today}.zip"; filename*=UTF-8''vybrannye-modeli-${today}.zip`);
     assert.strictEqual(head.headers.get("content-type"), "application/zip"); assert.strictEqual(head.headers.get("cache-control"), "no-store");
-    step("a viewer downloads vybrannye-modeli-<date>.zip; busy, 409 and a broken connection are said next to the button");
+    const file = path.join(TMP, "dl.zip"); fs.writeFileSync(file, Buffer.from(await head.arrayBuffer()));
+    step("the deprecated GET /api/models/picked.zip still answers (no button for it in the interface)");
 
     /* ---- 7. the archive ---- */
     const entries = zip.list(file), names = entries.map(e => e.name);
@@ -274,7 +261,7 @@ const ruTime = t => { const d = bangkok(t); return `${two(d.getUTCDate())}.${two
     await editor.keyboard.press("Control+z"); await sleep(400);
     const rows = Object.values((await state()).models);
     assert(rows.every(x => x.picked === false && !("pickedAt" in x)), "all unmarked, Ctrl+Z brings nothing back");
-    assert(await viewer.locator("#bPickZip").isDisabled() && (await viewer.locator("#libList .card:not(.fcard)").count()) === 0, "the filter is empty");
+    assert((await viewer.locator("#libList .card:not(.fcard)").count()) === 0, "the filter is empty");
     assert.match(await text(viewer, "#libList"), /Ничего не выбрано/);
     assert.strictEqual((await fetch(BASE + "/api/models/picked.zip")).status, 409);
     step("«Снять все отметки»: asks with the number, one message, no undo");
@@ -286,7 +273,7 @@ const ruTime = t => { const d = bangkok(t); return `${two(d.getUTCDate())}.${two
     const target = card(phone, "Стол: белый?").locator(".card-pick");
     await target.scrollIntoViewIfNeeded(); await target.tap(); await countIs(phone, 1);
     const b = await target.boundingBox(); assert(b.width >= 44 && b.height >= 44, "checkbox " + JSON.stringify(b));
-    for (const sel of ["#bPickOnly", "#bPickZip", "#bPickClear"]) { const x = await box(sel); assert(x.height >= 44, sel + " " + x.height); assert(x.x >= 0 && x.x + x.width <= 390, sel + " fits"); }
+    for (const sel of ["#bPickOnly", "#bPickClear"]) { const x = await box(sel); assert(x.height >= 44, sel + " " + x.height); assert(x.x >= 0 && x.x + x.width <= 390, sel + " fits"); }
     assert((await box("#bPickClear")).y >= (await box("#bPickOnly")).y + 44, "the panel wraps to a second row");
     await card(phone, "Не выбрана").locator(".card-main").waitFor();
     await card(phone, "Стол: белый?").locator(".card-i").tap(); await phone.locator("#pvPick").waitFor();

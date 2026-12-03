@@ -108,7 +108,8 @@ main.open{grid-template-columns:240px minmax(0,1fr) minmax(360px,440px)}
   <input id="q" type="search" placeholder="Название или номер (№12)" aria-label="Поиск по названию или номеру" autocomplete="off">
   <select id="sort" aria-label="Сортировка"><option value="new">Новые</option><option value="name">По названию</option><option value="num">По номеру</option></select>
   <button id="bPick" aria-pressed="false" title="Показать отмеченные модели из всех папок">Только выбранные</button>
-  <button id="bZip" disabled>Скачать выбранные (0)</button>
+  <select id="presetSel" aria-label="Вариант расстановки" title="Картинки моделей, которые стоят в этом варианте"><option value="current">Текущая расстановка</option></select>
+  <button id="bZip">Скачать картинки</button>
   <button id="bRefresh" class="ghost" title="Загрузить список заново">Обновить</button>
   <span id="err" role="alert" hidden></span>
 </header>

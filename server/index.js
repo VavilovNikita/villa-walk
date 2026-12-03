@@ -3,7 +3,7 @@ const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
 const { pipeline } = require("stream/promises");
-const { createPicked, withPick } = require("./picked");
+const { createPicked, createArchive, withPick } = require("./picked");
 try { process.loadEnvFile(path.join(__dirname, "..", ".env")); } catch {}
 
 const PORT = +process.env.PORT || 3000;
@@ -471,8 +471,11 @@ textures = require("./textures").createTextures({
 
 /* ---- furniture presets: the whole scene's items saved under a name, applied by the server in one transaction ---- */
 presets = require("./presets").createPresets({
-  app, db, getDoc, putDoc, del: (c, id) => q.del.run(c, id), collection, broadcast: m => broadcast(m), keyOk, idOk, ID, clean, isObj, itemOut, MAX_ITEMS,
+  app, db, getDoc, putDoc, del: (c, id) => q.del.run(c, id), collection, broadcast: m => broadcast(m), keyOk, idOk, ID, clean, isObj, itemOut, MAX_ITEMS, archive: createArchive({ UPLOADS, collection }),
 });
+
+/* ---- camera routes of the demo video (server/routes.js) ---- */
+require("./routes").createRoutes({ app, getDoc, putDoc, del: (c, id) => q.del.run(c, id), collection, broadcast: m => broadcast(m), keyOk, idOk, ID, clean, isObj });
 
 /* ---- training environment only: these routes do not exist elsewhere (404) ---- */
 if (SANDBOX) {

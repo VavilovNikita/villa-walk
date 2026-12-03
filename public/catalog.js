@@ -65,8 +65,7 @@ function renderGrid() {
   if (!list.length) g.append(el("div", { class: "empty", text: !models.size ? "В библиотеке пока нет моделей." : searching() ? (pickOnly && !query.trim() ? "Ничего не выбрано." : "Ничего не найдено.") : "В этой папке пока пусто." }));
 }
 function renderBar() {
-  const n = [...models.values()].filter(m => m.picked).length;
-  $("bPick").setAttribute("aria-pressed", String(pickOnly)); $("bZip").textContent = zipBusy ? "Готовлю архив…" : "Скачать выбранные (" + n + ")"; $("bZip").disabled = zipBusy || !n;
+  $("bPick").setAttribute("aria-pressed", String(pickOnly)); $("bZip").textContent = zipBusy ? "Готовлю архив…" : "Скачать картинки"; $("bZip").disabled = zipBusy; $("presetSel").disabled = zipBusy;
 }
 function render() { renderTree(); renderGrid(); renderBar(); }
 
@@ -122,10 +121,23 @@ $("bTree").onclick = () => { const o = document.body.classList.toggle("tree-open
 let zipBusy = false;
 $("bZip").onclick = async () => {
   if (zipBusy) return; zipBusy = true; $("err").hidden = true; renderBar();
-  try { const { blob, name } = await Sync.pickedZip(), url = URL.createObjectURL(blob), a = el("a", { href: url, download: name, hidden: "" }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); }
-  catch (e) { $("err").textContent = e.code === "nothing_picked" ? "Ничего не выбрано" : e.code === "too_large" ? "Архив слишком большой для скачивания." : "Не удалось скачать, попробуйте ещё раз"; $("err").hidden = false; }
+  try { const { blob, name } = await Sync.modelsZip($("presetSel").value || "current"), url = URL.createObjectURL(blob), a = el("a", { href: url, download: name, hidden: "" }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); }
+  catch (e) { $("err").textContent = e.code === "nothing_in_preset" ? "В этой расстановке нет моделей из библиотеки." : e.code === "not_found" ? "Этого варианта уже нет, список обновлён." : e.code === "too_large" ? "Архив слишком большой для скачивания." : "Не удалось скачать, попробуйте ещё раз"; $("err").hidden = false; }
   zipBusy = false; renderBar();
+  if ($("err").textContent.startsWith("Этого варианта")) loadPresets();
 };
+/* the variants of the layouts (open list): the picture archive is built from the one chosen here; the automatic copies are not offered */
+async function loadPresets() {
+  try {
+    const keep = $("presetSel").value, { presets } = await Sync.presets(), sel = $("presetSel");
+    sel.textContent = ""; sel.append(el("option", { value: "current", text: "Текущая расстановка" }));
+    for (const p of presets.filter(p => !p.auto)) sel.append(el("option", { value: p.id, text: p.name }));
+    if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+  } catch (e) { console.warn("presets", e); }
+}
+loadPresets();
+document.addEventListener("visibilitychange", () => { if (!document.hidden) loadPresets(); });
+$("bRefresh").addEventListener("click", loadPresets);
 addEventListener("keydown", e => {
   if (e.target.closest && e.target.closest("input,select,textarea")) { if (e.key === "Escape" && e.target.id === "q") { e.target.value = ""; query = ""; renderTree(); renderGrid(); } return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;

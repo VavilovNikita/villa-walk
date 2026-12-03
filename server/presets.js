@@ -10,10 +10,11 @@
      run one after the other: the scene is always one preset's, never a mixture.
    - Everything that changes anything needs the edit key (403); the list is open to everybody. */
 const crypto = require("crypto");
+const { safeName, bangkok, dayIso } = require("./picked");
 const MAX_PRESETS = 50, AUTO_KEEP = 5, NAME_MAX = 60;
 const TZ = process.env.PRESET_TZ || "Asia/Bangkok";
 
-function createPresets({ app, db, getDoc, putDoc, del, collection, broadcast, keyOk, idOk, ID, clean, isObj, itemOut, MAX_ITEMS }) {
+function createPresets({ app, db, getDoc, putDoc, del, collection, broadcast, keyOk, idOk, ID, clean, isObj, itemOut, MAX_ITEMS, archive }) {
   const newId = () => crypto.randomBytes(8).toString("hex");
   const forbid = (req, reply) => { if (keyOk(req.headers["x-edit-key"])) return false; reply.code(403).send({ error: "forbidden" }); return true; };
   const uidOf = req => clean(req.headers["x-uid"], 32).replace(/[^A-Za-z0-9]/g, "") || "editor";
@@ -47,6 +48,43 @@ function createPresets({ app, db, getDoc, putDoc, del, collection, broadcast, ke
   };
 
   app.get("/api/presets", async (req, reply) => { reply.header("Cache-Control", "no-store"); return { presets: briefs(), current: current() }; });
+
+  /* one preset with its items (open to everybody, like the list): the video window shows it on the viewer's own screen without applying it for anybody */
+  app.get("/api/presets/:id", async (req, reply) => {
+    reply.header("Cache-Control", "no-store");
+    const { id } = req.params, d = idOk(id, ID) && getDoc("presets", id);
+    if (!d) return reply.code(404).send({ error: "not_found" });
+    return { ...brief(id, d), items: Object.fromEntries(Object.entries(d.items).map(([k, v]) => [k, itemOut(v)])) };
+  });
+
+  /* The pictures of the models a preset (or the scene as it is now) uses: «<name>/<library folders>/<model>.png» + список.csv with how many of each stand there.
+     One picture per model however many times it stands; a model deleted from the library gets a line at the end of the list and no picture.
+     Open to everybody (the thumbnails already are); the archive itself is server/picked.js's createArchive. */
+  async function sendModelsZip(req, reply, name, itemsDoc) {
+    reply.header("Cache-Control", "no-store");
+    const count = new Map();
+    for (const d of Object.values(itemsDoc)) if (d && d.type === "model" && typeof d.model === "string") count.set(d.model, (count.get(d.model) || 0) + 1);
+    if (!count.size) return reply.code(409).send({ error: "nothing_in_preset" });
+    const rows = archive.rowsFor([...count].map(([id, n]) => [id, { n }]));
+    const gone = [...count].filter(([id]) => !getDoc("models", id));
+    const spec = { root: name, header: ["Папка", "№", "Название", "Файл", "Количество", "Габариты Ш×Г×В, мм"],
+      cells: (r, file) => [r.folder, Number.isInteger(r.doc.num) ? r.doc.num : "", r.name, file, r.n, Array.isArray(r.doc.dims) && r.doc.dims.length === 3 ? r.doc.dims.join("×") : ""],
+      tail: gone.map(([, n]) => ["", "", "модель удалена из библиотеки", "", n, ""]) };
+    const now = bangkok(Date.now()), file = "modeli-" + dayIso(now) + ".zip", pretty = safeName(name) + " " + dayIso(now) + ".zip";
+    let zip;
+    try { zip = await archive.build(rows, spec, now, req.log); }
+    catch (e) { if (e.code === "too_large") return reply.code(413).send({ error: "too_large" }); throw e; }
+    return reply.header("Content-Type", "application/zip")
+      .header("Content-Disposition", "attachment; filename=\"" + file + "\"; filename*=UTF-8''" + encodeURIComponent(pretty))
+      .send(zip);
+  }
+  /* declared before the :id route; "current" is the scene as it is now */
+  app.get("/api/presets/current/models.zip", async (req, reply) => sendModelsZip(req, reply, "Текущая расстановка", collection("items")));
+  app.get("/api/presets/:id/models.zip", async (req, reply) => {
+    const { id } = req.params, d = idOk(id, ID) && getDoc("presets", id);
+    if (!d) return reply.code(404).send({ error: "not_found" });
+    return sendModelsZip(req, reply, d.name, d.items);
+  });
 
   app.post("/api/presets", async (req, reply) => {
     if (forbid(req, reply)) return;

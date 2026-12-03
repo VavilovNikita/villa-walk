@@ -44,7 +44,7 @@ Object.assign(sun.shadow.camera,{left:-18,right:18,top:18,bottom:-18,near:1,far:
 sun.target.position.set(4.6,0,-1); scene.add(sun,sun.target);
 for(const x of [2.3,7.0]){ const l=new THREE.PointLight(0xfff0dd,0.55,8); l.position.set(x,2.0,-3.3); scene.add(l); }
 
-function resize(){ const w=innerWidth,h=innerHeight-(Env.sandbox?26:0); renderer.setSize(w,h); camera.aspect=w/h; camera.updateProjectionMatrix(); }
+function resize(){ if(videoBusy) return; const w=innerWidth,h=innerHeight-(Env.sandbox?26:0); renderer.setSize(w,h); camera.aspect=w/h; camera.updateProjectionMatrix(); }
 addEventListener("resize",resize); resize();
 
 /* ---------------- state ---------------- */
@@ -62,6 +62,7 @@ const parts=new Map();       // partDocId(key) -> doc
 const texItems=new Set();    // item holders whose textured materials follow the item (triplanar frame is the item's own)
 const houseTex=new Map();    // look signature -> textured copy of a house material, shared by every mesh with that look
 let libVer=0;                // bumped when the texture library changes: panels that list it re-render
+let variantView=null;   // {id, name, real: Map(id -> doc)}: a variant shown on this screen only (video window); the real scene waits in `real`
 let mode="orbit", roofShown=false, selected=null, placing=null, canWrite=false;
 let xf=null;                 // Xform (xform.js): modal G / R / S, gizmo, item panel
 const selIds=new Set();      // ids of the selected items (selected.id is the main one)
@@ -359,8 +360,10 @@ const r2=v=>Math.round(v*1000)/1000;
 
 /* ---------------- loop ---------------- */
 const clock=new THREE.Clock();
+let videoBusy=false;   // the video window renders by itself (video.js): the normal loop stands still
 function tick(){
   const dt=Math.min(clock.getDelta(),0.05);
+  if(videoBusy){ requestAnimationFrame(tick); return; }
   if(mode==="walk"){
     const held=xf&&xf.dragging(), k=held?{}:walk.keys, jx=held?0:walk.joy.x, jy=held?0:walk.joy.y;   // while a gizmo handle is held the player stands still (the item would float along with the camera)
     let f=(k.KeyW||k.ArrowUp?1:0)-(k.KeyS||k.ArrowDown?1:0)-jy, s=(k.KeyD||k.ArrowRight?1:0)-(k.KeyA||k.ArrowLeft?1:0)+jx;
@@ -1106,22 +1109,11 @@ async function pickMany(ids,value){
 }
 function renderPickBar(){
   $("pickBar").hidden=libTab!=="up";
-  const ids=pickedIds(), n=ids.length, k=ids.filter(i=>!models.get(i).thumb).length;
+  const ids=pickedIds(), n=ids.length;
   $("pickCount").textContent="Выбрано: "+n;
   $("bPickOnly").setAttribute("aria-pressed",String(pickOnly));
-  const zip=$("bPickZip"); zip.disabled=pickUi.busy||!n; zip.textContent=pickUi.busy?"Готовлю архив…":"Скачать изображения ("+n+")";
   const clr=$("bPickClear"); clr.hidden=!canWrite; clr.disabled=!n;
   $("pickErr").textContent=pickUi.err; $("pickErr").hidden=!pickUi.err;
-  const warn=$("pickWarn"); warn.hidden=!k;
-  warn.textContent=k?"У "+ofModels(k)+" нет превью — "+(k===1?"её":"их")+" не будет в архиве, только в списке."+(canWrite?" Превью рисуется, когда модель открыта: «i» → «Обновить превью».":""):"";
-}
-async function downloadPicked(){
-  if(pickUi.busy) return; pickUi.busy=true; pickUi.err=""; renderPickBar();
-  try{
-    const{blob,name}=await Sync.pickedZip(), url=URL.createObjectURL(blob), a=el("a",{href:url,download:name,hidden:""});
-    document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),60000);
-  }catch(e){ console.warn(e); pickUi.err=e.code==="nothing_picked"?"Ничего не выбрано":e.code==="too_large"?"Архив слишком большой для скачивания.":"Не удалось скачать, попробуйте ещё раз"; }
-  pickUi.busy=false; renderPickBar();
 }
 function askClearPicks(){
   const ids=pickedIds(); if(!canWrite||!ids.length) return;
@@ -1130,7 +1122,6 @@ function askClearPicks(){
   d.root.querySelector(".bigwarn-btns button").focus();   // Enter must not confirm something that cannot be undone
 }
 $("bPickOnly").onclick=()=>{ pickOnly=!pickOnly; libSel.clear(); renderLib(); };
-$("bPickZip").onclick=downloadPicked;
 $("bPickClear").onclick=askClearPicks;
 function renderLib(){
   const L=$("libList"), view=[libTab,libFolder,libQuery,pickOnly].join("|"), scroll=view===renderLib.view?L.scrollTop:0; renderLib.view=view;   // a redraw of the same view keeps its place
@@ -1517,6 +1508,7 @@ function pipette(){
   if(!hex) return; brush[brushIdx]=hex; brushFinish=fin; saveBrush(); if(tool!=="paint") setTool("paint"); else renderTools(); toast("Цвет взят: "+hex.toUpperCase());
 }
 function doUndo(){
+  if(variantView){ toast("В просмотре варианта ничего не меняется."); return; }
   const u=undo.pop(); if(!u){ toast("Нечего отменять."); return; }
   if(u.t==="target"){ if(u.prev) setTarget(u.tgt,u.prev.color,u.prev.finish,true,u.prev.tex); else resetTarget(u.tgt,true); }
   else if(u.t==="multi"){
@@ -1632,8 +1624,8 @@ function renderPeers(){
     const wp=v.group.position.clone(); wp.y+=walking?1.85:0.4; wp.project(camera);
     const vis=wp.z<1&&Math.abs(wp.x)<1.2&&Math.abs(wp.y)<1.2;
     v.tag.hidden=!vis; if(vis){ v.tag.style.left=((wp.x+1)/2*innerWidth)+"px"; v.tag.style.top=((1-wp.y)/2*renderer.domElement.clientHeight)+"px"; }
-    if(pr.drag&&typeof pr.drag.id==="string"&&Array.isArray(pr.drag.p)){ const it=items.get(pr.drag.id); if(it&&!localBusy(pr.drag.id)){ it.obj.position.set(+pr.drag.p[0]||0,+pr.drag.p[1]||0,+pr.drag.p[2]||0); liveNow.add(pr.drag.id); } }
-    if(Array.isArray(pr.xf)) for(const e of pr.xf){
+    if(!variantView&&pr.drag&&typeof pr.drag.id==="string"&&Array.isArray(pr.drag.p)){ const it=items.get(pr.drag.id); if(it&&!localBusy(pr.drag.id)){ it.obj.position.set(+pr.drag.p[0]||0,+pr.drag.p[1]||0,+pr.drag.p[2]||0); liveNow.add(pr.drag.id); } }
+    if(!variantView&&Array.isArray(pr.xf)) for(const e of pr.xf){
       const it=e&&items.get(e.id); if(!it||localBusy(e.id)||!Array.isArray(e.p)||!Array.isArray(e.r)||!Array.isArray(e.s)) continue;
       it.obj.position.set(+e.p[0]||0,+e.p[1]||0,+e.p[2]||0); it.obj.rotation.set(+e.r[0]||0,+e.r[1]||0,+e.r[2]||0,"YXZ"); it.obj.scale.set(+e.s[0]||1,+e.s[1]||1,+e.s[2]||1); liveNow.add(e.id);
     }
@@ -1697,9 +1689,12 @@ function applyState(s){
   models.clear(); modelCache.clear(); modelReady.clear(); for(const[k,v]of Object.entries(s.models||{})) if(validModel(v)) models.set(k,v);
   folders.clear(); for(const[k,v]of Object.entries(s.folders||{})) if(validFolder(v)) folders.set(k,v);
   if(libFolder&&!folders.has(libFolder)) libFolder=null;
+  if(variantView){ variantView.real=new Map(Object.entries(s.items||{}).filter(([,v])=>validItem(v)).map(([k,v])=>[k,normDoc(v)])); }
+  else {
   const ids=new Set(Object.keys(s.items||{}));
   for(const id of [...items.keys()]) if(!ids.has(id)) dropItem(id);
   for(const[id,v]of Object.entries(s.items||{})) if(validItem(v)) syncItem(id,v);
+  }
   Picker.setProject(s.swatches?.colors||[],canWrite);
   applyAllPaint(); renderCtx(true); renderLib(); renderTools(); pv?.upd();
 }
@@ -1768,6 +1763,10 @@ const presetErr=e=>PRESET_ERR[e&&e.code]||"Не получилось ("+((e&&e.m
 const presetDoneText=(name,applied,skipped)=>"Применён «"+name+"»: "+plural(applied,"предмет","предмета","предметов")+(skipped?", "+skipped+" пропущено — их моделей больше нет в библиотеке":"");
 /* every open tab: the items are replaced where they stand (camera, mode, walk position, tool stay); what refers to the old items is dropped */
 function onItemsReplaced(m){
+  if(variantView){   // somebody applied a variant: it waits for the moment this screen leaves the variant view
+    variantView.real=new Map(Object.entries(m.items&&typeof m.items==="object"?m.items:{}).filter(([,v])=>validItem(v)).map(([k,v])=>[k,normDoc(v)]));
+    undo.length=0; undoKey=null; const p=m.preset||{}; if(p.by!==myId) toast(presetDoneText(p.name||"",p.applied|0,p.skipped|0)+" (после выхода из просмотра варианта)"); presetsChanged(); return;
+  }
   if(xf) xf.cancel();
   if(placing) cancelPlacing();
   if(ptr.drag){ ptr.drag=null; orbit.enabled=(mode==="orbit"); }
@@ -1791,7 +1790,7 @@ async function refreshPresets(){
   try{ const d=await Sync.presets(); presetData=d; }catch(e){ console.warn("presets",e); }
   if($("presetsDlg")) renderPresets();
 }
-let presetUi={saving:false,saveErr:"",rename:null,errs:{},busy:false,autoOpen:false};
+let presetUi={saving:false,saveErr:"",rename:null,errs:{},busy:false,autoOpen:false,zip:null};
 function closePresets(){ const d=$("presetsDlg"); if(!d) return; document.removeEventListener("keydown",presetKey); const prev=d._prev; d.remove(); try{ prev&&prev.focus(); }catch{} }
 function presetKey(e){
   if(e.key!=="Escape"||$("sandboxDlg")) return;
@@ -1800,7 +1799,7 @@ function presetKey(e){
 }
 function openPresets(){
   if($("presetsDlg")) return;
-  presetUi={saving:false,saveErr:"",rename:null,errs:{},busy:false,autoOpen:false};
+  presetUi={saving:false,saveErr:"",rename:null,errs:{},busy:false,autoOpen:false,zip:null};
   const back=el("div",{class:"pv-back",id:"presetsDlg"},el("div",{class:"panel pv-dlg presets-dlg",role:"dialog","aria-modal":"true","aria-labelledby":"presetsTitle"}));
   back._prev=document.activeElement; back.addEventListener("pointerdown",e=>{ if(e.target===back) closePresets(); });
   document.body.append(back); document.addEventListener("keydown",presetKey);
@@ -1823,6 +1822,8 @@ function renderPresets(){
   const edit=canWrite, cur=presetData.current, manual=presetData.presets.filter(p=>!p.auto), autos=presetData.presets.filter(p=>p.auto);
   dlg.append(el("div",{class:"pr-head"},el("h2",{id:"presetsTitle",text:"Варианты расстановки"}),el("button",{class:"ghost",text:"Закрыть","aria-label":"Закрыть",on:{click:closePresets}})));
   dlg.append(el("div",{class:"meta",text:"В вариант входит вся мебель; покраска дома, цвета и модели не меняются. Варианты общие для всех."+(edit?"":" Менять их может только редактор.")}));
+  dlg.append(el("div",{class:"pr-save"},el("button",{class:"ghost",text:presetUi.zip==="current"?"Готовлю архив…":"Скачать картинки моделей текущей расстановки",disabled:presetUi.zip?"":null,on:{click:()=>downloadModelsZip("current","current")}})));
+  if(presetUi.errs.current) dlg.append(el("div",{class:"pr-err",role:"alert",text:presetUi.errs.current}));
   if(edit){
     if(presetUi.saving){
       const inp=el("input",{type:"text",maxlength:"60",placeholder:"Название, например «Без шкафа в спальне»","aria-label":"Название варианта","data-f":"save"});
@@ -1856,6 +1857,9 @@ function renderPresets(){
       b.push(el("button",{class:"ghost danger",text:"Удалить",on:{click:()=>doDelete(p)}}));
       r.append(el("div",{class:"pr-btns"},...b));
     }
+    if(presetUi.rename!==p.id) r.append(el("div",{class:"pr-btns"},
+      el("button",{class:"ghost",text:presetUi.zip===p.id?"Готовлю архив…":"Скачать картинки моделей",disabled:presetUi.zip?"":null,on:{click:()=>downloadModelsZip(p.id,p.id)}}),
+      Sync.canEdit?el("button",{class:"ghost",text:"Видео",title:"Пролёт камеры по этому варианту",on:{click:()=>{ closePresets(); vid.open({presetId:p.id}); }}}):null));
     if(presetUi.errs[p.id]) r.append(el("div",{class:"pr-err",role:"alert",text:presetUi.errs[p.id]}));
     return r;
   };
@@ -1887,6 +1891,38 @@ async function doDelete(p){
   presetAct(p.id,()=>Sync.deletePreset(p.id),()=>toast("Удалён: «"+p.name+"»"));
 }
 $("bPresets").onclick=openPresets;
+/* ---------------- variant view: a variant shown on this screen only (the video window) ---------------- */
+let vid=null;   // video.js
+function enterVariant(d){
+  if(variantView) exitVariant();
+  select(null); if(xf) xf.cancel(); if(placing) cancelPlacing(); if(tool) setTool(null);
+  const real=new Map(); for(const[id,h]of items) real.set(id,h.doc);
+  variantView={id:d.id,name:d.name,real};
+  canWrite=false; applyRole();   // every edit path asks canWrite: nothing of the scene can be changed meanwhile
+  for(const id of [...items.keys()]) dropItem(id);
+  let skipped=0;
+  for(const[id,v]of Object.entries(d.items||{})){ if(v&&v.type==="model"&&!models.has(v.model)){ skipped++; continue; } if(validItem(v)) syncItem(id,v); }
+  $("variantName").textContent=d.name; $("variantBar").hidden=false; document.body.classList.add("variant-view");
+  return {applied:items.size,skipped};
+}
+function exitVariant(){
+  if(!variantView) return;
+  const real=variantView.real; variantView=null;   // what others changed meanwhile was collected here
+  select(null); for(const id of [...items.keys()]) dropItem(id);
+  for(const[id,v]of real) syncItem(id,v);
+  canWrite=Sync.canEdit; applyRole();
+  $("variantBar").hidden=true; document.body.classList.remove("variant-view");
+}
+$("variantExit").onclick=()=>{ if(vid&&vid.isOpen()) vid.close(); if(variantView&&!(vid&&vid.isOpen())) exitVariant(); };
+$("bVideo").onclick=()=>{ if(vid) vid.open(); };
+async function downloadModelsZip(id,key){
+  if(presetUi.zip) return; presetUi.zip=key; presetUi.errs[key]=""; renderPresets();
+  try{
+    const{blob,name}=await Sync.modelsZip(id), url=URL.createObjectURL(blob), a=el("a",{href:url,download:name,hidden:""});
+    document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),60000);
+  }catch(e){ console.warn(e); presetUi.errs[key]=e.code==="nothing_in_preset"?"В этой расстановке нет моделей из библиотеки.":e.code==="too_large"?"Архив слишком большой для скачивания.":e.code==="not_found"?PRESET_ERR.not_found:"Не удалось скачать, попробуйте ещё раз"; }
+  presetUi.zip=null; if($("presetsDlg")) renderPresets();
+}
 function fmtDate(t){ return new Date(t).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}); }
 async function renderHist(){
   const box=$("houseHist"); box.hidden=false; $("bHist").setAttribute("aria-expanded","true");
@@ -1910,7 +1946,7 @@ function closeHist(){ $("houseHist").hidden=true; $("bHist").setAttribute("aria-
 $("bHist").onclick=()=>{ if(!canWrite) return; if($("houseHist").hidden) renderHist(); else closeHist(); };
 
 function applyRole(){
-  $("bHouse").hidden=!canWrite; $("bHist").hidden=!canWrite; if(Env.sandbox){ $("bPull").hidden=!canWrite; $("bReset").hidden=!canWrite; } if(!canWrite) closeHist();
+  $("bVideo").hidden=!Sync.canEdit; $("bHouse").hidden=!canWrite; $("bHist").hidden=!canWrite; if(Env.sandbox){ $("bPull").hidden=!canWrite; $("bReset").hidden=!canWrite; } if(!canWrite) closeHist();
   $("viewBadge").hidden=canWrite;
   Picker.setProject(Picker.project,canWrite);
   renderLib(); renderTools(); renderCtx();
@@ -1919,7 +1955,7 @@ function boot(){
   myId=Sync.profile.uid; myColor=Sync.profile.color;
   Picker.onProject=colors=>{ Picker.setProject(colors); sendOk(Sync.setSwatches(colors)); };
   applyRole();
-  Sync.on("welcome",()=>{ canWrite=Sync.canEdit; applyRole(); });
+  Sync.on("welcome",()=>{ canWrite=Sync.canEdit&&!variantView; applyRole(); });
   Sync.on("state",applyState);
   Sync.on("status",ok=>banner(ok?"":"Нет связи с сервером. Переподключаюсь…"));
   Sync.on("error",m=>{ toast(m.code==="forbidden"?"Режим просмотра: менять сцену нельзя.":"Сервер не принял изменение."); });
@@ -1928,10 +1964,13 @@ function boot(){
   Sync.on("paint.reset",m=>{ paint.delete(m.id); applyAllPaint(); renderCtx(true); });
   Sync.on("part.set",m=>{ if(HEXRE.test(m.doc?.color||"")&&typeof m.doc.key==="string"){ parts.set(m.id,m.doc); applyAllPaint(); renderCtx(true); } });
   Sync.on("part.reset",m=>{ parts.delete(m.id); applyAllPaint(); renderCtx(true); });
-  Sync.on("item.set",m=>{ if(validItem(m.doc)) syncItem(m.id,m.doc); });
-  Sync.on("item.delete",m=>dropItem(m.id));
-  Sync.on("items.set",m=>{ for(const e of m.items||[]) if(e&&validItem(e.doc)) syncItem(e.id,e.doc); });
-  Sync.on("items.delete",m=>{ for(const id of m.ids||[]) dropItem(id); });
+  /* while a variant is shown on this screen the scene's own changes are kept in variantView.real and applied when it is left */
+  const putReal=(id,doc)=>{ if(variantView) variantView.real.set(id,normDoc(doc)); else syncItem(id,doc); };
+  const dropReal=id=>{ if(variantView) variantView.real.delete(id); else dropItem(id); };
+  Sync.on("item.set",m=>{ if(validItem(m.doc)) putReal(m.id,m.doc); });
+  Sync.on("item.delete",m=>dropReal(m.id));
+  Sync.on("items.set",m=>{ for(const e of m.items||[]) if(e&&validItem(e.doc)) putReal(e.id,e.doc); });
+  Sync.on("items.delete",m=>{ for(const id of m.ids||[]) dropReal(id); });
   Sync.on("folder.added",m=>{ if(validFolder(m.doc)){ folders.set(m.id,m.doc); renderLib(); } });
   Sync.on("folder.updated",m=>{ if(validFolder(m.doc)){ folders.set(m.id,m.doc); renderLib(); } });
   Sync.on("folder.deleted",m=>{ folders.delete(m.id); if(libFolder===m.id) libFolder=null; for(const id of [...libSel]) if(!models.has(id)) libSel.delete(id); renderLib(); });
@@ -1990,6 +2029,28 @@ xf=Xform.create({
   restoreWalk:r=>{ walk.pos.copy(r.pos); walk.yaw=r.yaw; walk.pitch=r.pitch; },
   switching:v=>{ tabSwitch=v; },switchingNow:()=>tabSwitch,
 });
+vid=Video.create({
+  THREE,el,toast,Sync,isTouch,renderer,camera,orbit,scene,
+  solids:()=>solids, getRoof:()=>roofShown, setRoof:v=>setRoof(v),
+  /* nothing of the interface may be in the picture: no selection frames, no gizmo, no half-made operation, no avatars */
+  clean:()=>{ select(null); if(xf) xf.cancel(); if(placing) cancelPlacing(); if(xf) xf.frame(); },
+  suspend:on=>{ videoBusy=on; },
+  hidePeers:()=>{ for(const v of peerViews.values()){ v.group.visible=false; v.tag.hidden=true; } },
+  frame:()=>{ for(const h of texItems) for(const m of h.texMats) Tex.setSpace(m,h.obj); },
+  /* every model of the shown items is loaded and put in place before the first frame */
+  loaded:async()=>{ const ids=[...new Set([...items.values()].map(h=>h.doc.model).filter(Boolean))]; await Promise.all(ids.map(id=>loadModel(id))); await new Promise(r=>setTimeout(r,600)); },
+  enterVariant, exitVariant,
+  currentView:()=>{
+    if(mode==="walk"){ const f=new THREE.Vector3(-Math.sin(walk.yaw)*Math.cos(walk.pitch),Math.sin(walk.pitch),-Math.cos(walk.yaw)*Math.cos(walk.pitch)), p=walk.pos.clone(); return {p:p.toArray(),t:p.clone().addScaledVector(f,3).toArray(),roof:true}; }
+    return {p:camera.position.toArray(),t:orbit.target.toArray(),roof:false};
+  },
+  goTo:pt=>{
+    if(mode==="walk"){ walk.pos.set(pt.p[0],pt.p[1],pt.p[2]); const d=new THREE.Vector3(pt.t[0]-pt.p[0],pt.t[1]-pt.p[1],pt.t[2]-pt.p[2]); walk.yaw=Math.atan2(-d.x,-d.z); walk.pitch=Math.max(-1.45,Math.min(1.45,Math.asin(d.y/(d.length()||1)))); }
+    else { camera.position.set(pt.p[0],pt.p[1],pt.p[2]); orbit.target.set(pt.t[0],pt.t[1],pt.t[2]); orbit.update(); }
+    setRoof(!!pt.roof);
+  },
+});
+window.__video=vid;window.__enterVariant=enterVariant; window.__itemCount=()=>items.size;   // test hooks
 boot();
 updateHint(); renderLib(); renderTools();
 })();

@@ -124,12 +124,16 @@ S.renameModel=(id,name)=>api("PATCH",Env.url("/api/models/")+encodeURIComponent(
 S.patchModel=(id,patch)=>api("PATCH",Env.url("/api/models/")+encodeURIComponent(id),JSON.stringify(patch),{"content-type":"application/json"});
 /* the "Выбрано" mark of many models at once, and the archive with the pictures of the marked ones (open to everybody) */
 S.pickModels=(ids,picked)=>api("POST",Env.url("/api/models/pick"),JSON.stringify({ids,picked}),{"content-type":"application/json"});
-S.pickedZip=async()=>{
-  const r=await fetch(Env.url("/api/models/picked.zip"),{cache:"no-store"});
+/* a zip from the server (open to everybody): {blob, name}. The pictures of the models of a preset ("current" = the scene as it is now) */
+async function getZip(url,fallback){
+  const r=await fetch(url,{cache:"no-store"});
   if(!r.ok){ const j=await r.json().catch(()=>({})); const e=new Error(j.error||("http "+r.status)); e.code=j.error||String(r.status); throw e; }
   const cd=r.headers.get("content-disposition")||"", star=/filename\*=UTF-8''([^;]+)/i.exec(cd), plain=/filename="([^"]+)"/i.exec(cd);
-  return {blob:await r.blob(),name:star?decodeURIComponent(star[1]):plain?plain[1]:"vybrannye-modeli.zip"};
-};
+  return {blob:await r.blob(),name:star?decodeURIComponent(star[1]):plain?plain[1]:fallback};
+}
+S.pickedZip=()=>getZip(Env.url("/api/models/picked.zip"),"vybrannye-modeli.zip");   // deprecated: the interface offers S.modelsZip now
+S.modelsZip=id=>getZip(Env.url("/api/presets/")+encodeURIComponent(id)+"/models.zip","modeli.zip");
+S.key=()=>key;
 S.recompress=id=>api("POST",Env.url("/api/models/")+encodeURIComponent(id)+"/recompress","{}",{"content-type":"application/json"});
 S.moveModels=(ids,folder)=>api("POST",Env.url("/api/models/move"),JSON.stringify({ids,folder}),{"content-type":"application/json"});
 S.addFolder=(name,parent)=>api("POST",Env.url("/api/folders"),JSON.stringify({name,parent:parent||null}),{"content-type":"application/json"});

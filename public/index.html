@@ -88,7 +88,6 @@ button[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--acc
 .pickbar button:disabled{opacity:.5;cursor:default}
 .pick-count{font-weight:600;font-size:13px;margin-right:auto;white-space:nowrap}
 .pick-err{flex-basis:100%;font-size:12.5px;color:var(--danger)}
-#pickWarn{flex-basis:100%;color:var(--warn)}
 .catlink{margin-left:auto;margin-right:8px;font-size:12px;color:var(--accent);text-decoration:none;white-space:nowrap}
 .catlink:hover{text-decoration:underline}
 .cnum{position:absolute;left:6px;bottom:6px;z-index:2;padding:1px 6px;border-radius:5px;background:var(--panel);font-size:11px;line-height:16px;color:var(--ink);pointer-events:none;box-shadow:0 0 0 1px var(--line)}
@@ -347,6 +346,35 @@ html.sandbox #sandboxBar{position:absolute;top:-26px}
   .pr-btns button,.pr-save button,.pr-top button{min-height:44px}
   .pr-list{flex:1}
 }
+/* variant view strip and the video panel */
+#variantBar{position:fixed;top:0;left:0;right:0;z-index:30;display:flex;gap:10px;align-items:center;justify-content:center;padding:4px 10px;background:#c28a5a;color:#fff;font:600 13px/1.2 var(--f-ui);text-align:center}
+#variantBar[hidden]{display:none}
+#variantBar button{min-height:0;height:24px;padding:0 10px;border:1px solid rgba(255,255,255,.85);border-radius:4px;background:transparent;color:#fff;font:600 12px/1 var(--f-ui);cursor:pointer}
+body.variant-view #top{top:calc(40px + env(safe-area-inset-top,0px))}
+body.variant-view #people{top:calc(40px + env(safe-area-inset-top,0px))}
+#videoPanel{top:calc(62px + env(safe-area-inset-top,0px));right:12px;width:min(400px,calc(100vw - 24px));max-height:calc(100% - 140px);overflow:auto;padding:10px;display:flex;flex-direction:column;gap:8px;z-index:20}
+body.variant-view #videoPanel{top:calc(90px + env(safe-area-inset-top,0px))}
+#videoPanel h2{margin:0}
+.vd-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.vd-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.vd-row>span{min-width:110px}
+.vd-row select,.vd-row input[type=text],.vd-row input[type=number]{flex:1 1 140px;min-width:0}
+.vd-points{display:flex;flex-direction:column;gap:6px}
+.vd-pt{border:1px solid rgba(127,127,127,.35);border-radius:8px;padding:6px;display:flex;flex-direction:column;gap:4px}
+.vd-pt-h{display:flex;justify-content:space-between;gap:6px}
+.vd-pt-f{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.vd-pt-f label{display:flex;gap:4px;align-items:center;font-size:12px}
+.vd-pt-f input[type=number]{width:64px}
+.vd-pt-b{display:flex;gap:4px;flex-wrap:wrap}
+.vd-warn{color:#b8651a;font-size:13px}
+.vd-err{color:#c4423a;font-size:13px}
+.vd-hint{position:fixed;left:50%;transform:translateX(-50%);bottom:24px;padding:8px 14px;font-size:13px;z-index:40}
+#bVideo{display:inline-block}
+@media (max-width:720px){
+  #bVideo{display:none}
+  #videoPanel{left:12px;right:12px;width:auto;top:calc(110px + env(safe-area-inset-top,0px));max-height:calc(100% - 130px)}
+  .vd-pt-b button,.vd-row button{min-height:40px}
+}
 @media (prefers-reduced-motion: reduce){*{transition:none!important}}
 </style>
 </head>
@@ -365,10 +393,12 @@ html.sandbox #sandboxBar{position:absolute;top:-26px}
   <button id="bTop" class="ghost" title="Вид сверху">Сверху</button>
   <button id="bLib" class="ghost" aria-expanded="true">Мебель</button>
   <button id="bPresets" class="ghost" title="Варианты расстановки мебели: сохранить и сравнить">Варианты</button>
+  <button id="bVideo" class="ghost" hidden title="Демо-видео: пролёт камеры по вилле">Видео</button>
   <button id="bHouse" class="ghost" hidden title="Заменить 3D-модель дома (.glb) для всех участников">Обновить модель дома</button>
   <button id="bHist" class="ghost" hidden aria-expanded="false">История версий</button>
   <input id="houseIn" type="file" accept=".glb" hidden>
 </div>
+<div id="variantBar" hidden role="status"><span>Просмотр варианта «<b id="variantName"></b>» — только у вас</span><button id="variantExit" type="button">Выйти</button></div>
 <div id="houseUp" class="panel" hidden role="status"><span id="houseUpTxt">Загрузка…</span><progress id="houseUpBar" max="100" value="0"></progress></div>
 <div id="modelDl" class="panel" hidden role="status"><span id="modelDlTxt">Загрузка модели…</span><progress id="modelDlBar" max="100" value="0"></progress></div>
 <div id="houseHist" class="panel" hidden aria-label="История версий модели дома"></div>
@@ -388,10 +418,8 @@ html.sandbox #sandboxBar{position:absolute;top:-26px}
   <div id="pickBar" class="pickbar" hidden>
     <span id="pickCount" class="pick-count" role="status">Выбрано: 0</span>
     <button id="bPickOnly" aria-pressed="false" title="Показать отмеченные модели из всех папок">Только выбранные</button>
-    <button id="bPickZip" class="primary" disabled>Скачать изображения (0)</button>
     <button id="bPickClear" class="ghost danger" hidden>Снять все отметки</button>
     <span id="pickErr" class="pick-err" role="alert" hidden></span>
-    <span id="pickWarn" class="meta" hidden></span>
   </div>
   <div class="list" id="libList"></div>
   <div id="libStatus" class="libstatus" hidden role="status"></div>
@@ -434,6 +462,7 @@ html.sandbox #sandboxBar{position:absolute;top:-26px}
 <script src="/sync.js"></script>
 <script src="/picker.js"></script>
 <script src="/xform.js"></script>
+<script src="/video.js"></script>
 <script src="/upq.js"></script>
 <script src="/app.js"></script>
 </body>
