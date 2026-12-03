@@ -237,15 +237,16 @@ const ruTime = t => { const d = bangkok(t); return `${two(d.getUTCDate())}.${two
     const csv = await zip.readBuffer(file, entries.find(e => e.name === "список.csv"), 1 << 20);
     assert.deepStrictEqual([...csv.subarray(0, 3)], [0xef, 0xbb, 0xbf], "BOM");
     const st = await state(), t = id => ruTime(st.models[id].pickedAt);
+    const n = id => { assert(Number.isInteger(st.models[id].num) && st.models[id].num >= 1, "every model has a number"); return st.models[id].num; };
     assert.deepStrictEqual(csv.toString("utf8").slice(1).split("\r\n"), [
-      "Папка;Название;Файл;Отмечено",
-      `;"'=1+1; пример";"'=1+1; пример.png";${t(H)}`,
-      `;Стол: белый?;Стол_ белый_.png;${t(D)}`,
-      `Декор;Без превью;нет превью;${t(E)}`,
-      `Кухня: остров.;NUL;_NUL.png;${t(G)}`,
-      `Санузел/Раковины;раковина;раковина.png;${t(C)}`,
-      `Санузел/Раковины;Раковина;Раковина (2).png;${t(A)}`,
-      `Санузел/Раковины;Раковина;Раковина (3).png;${t(B)}`,
+      "Папка;№;Название;Файл;Отмечено",
+      `;${n(H)};"'=1+1; пример";"'=1+1; пример.png";${t(H)}`,
+      `;${n(D)};Стол: белый?;Стол_ белый_.png;${t(D)}`,
+      `Декор;${n(E)};Без превью;нет превью;${t(E)}`,
+      `Кухня: остров.;${n(G)};NUL;_NUL.png;${t(G)}`,
+      `Санузел/Раковины;${n(C)};раковина;раковина.png;${t(C)}`,
+      `Санузел/Раковины;${n(A)};Раковина;Раковина (2).png;${t(A)}`,
+      `Санузел/Раковины;${n(B)};Раковина;Раковина (3).png;${t(B)}`,
       "",
     ]);
     step("archive: only marked models, folder paths, (2)/(3), cleaned names, 256 px PNG on white; список.csv with BOM, Bangkok times, «нет превью»");

@@ -31,6 +31,8 @@ const KEYS = [
   ["Ctrl+Z", "отменить (одна операция — один шаг)"],
   ["Прогулка", ""],
   ["G · R", "взять в руки · повернуть на 90°"],
+  ["Гизмо", "у выбранного предмета те же ручки, что в «Обзоре» (кнопки в панели предмета). Мышь свободна (Esc) или телефон — тяните ручку"],
+  ["Гизмо, мышь захвачена", "наведите прицел на ручку (она светится), нажмите и ведите мышью: взгляд стоит, WASD не работают; отпустить — применить, Esc — отменить"],
   ["Tab", "фокус на выбранном предмете (Обзор), повторно — назад в прогулку"],
 ];
 
@@ -87,6 +89,7 @@ function create(api) {
     const out = list.map(([id, doc]) => [id, Object.assign({}, doc, { at: Date.now(), by: api.me() })]);
     for (const [id, doc] of out) api.syncItem(id, doc);
     api.sendOk(api.commitMany(out));
+    api.renderCtx(true);                      // every field of the panel shows the document just stored, not only the one that was edited
   }
   const ids = () => [...selIds].filter(i => items.has(i));
   const worldBox = list => { const b = new T.Box3(); for (const id of list) { const it = items.get(id); if (it) b.expandByObject(it.obj); } return b; };
@@ -315,13 +318,30 @@ function create(api) {
     const seen = new Set();
     tc.traverse(o => { const m = o.material; if (!m || seen.has(m) || !m.color) return; seen.add(m); const h = m.color.getHex(); if (h === 0x00ff00) m.color.setHex(0x0000ff); else if (h === 0x0000ff) m.color.setHex(0x00ff00); });
   }
+  /* Pointer lock (Walk): the pointer is the crosshair in the middle of the screen. While no handle is held the gizmo is hovered at the crosshair; a click on
+     a handle starts the drag, then mouse movement (movementX/Y) moves a virtual pointer from the middle of the screen and the view stays still. TransformControls
+     calls this._getPointer(event) at event time, so replacing it on the instance is enough. */
+  const locked = () => document.pointerLockElement === dom;
+  const vp = { x: 0, y: 0, ev: null }, baseGetPointer = tc._getPointer, clampN = v => Math.max(-1, Math.min(1, v));
+  const gizCur = el("div", { id: "gizCursor", hidden: "", "aria-hidden": "true" }); document.body.append(gizCur);
+  function placeCursor() { const r = dom.getBoundingClientRect(); gizCur.style.left = (r.left + (vp.x + 1) / 2 * r.width) + "px"; gizCur.style.top = (r.top + (1 - vp.y) / 2 * r.height) + "px"; }
+  tc._getPointer = function (ev) {
+    if (!locked()) return baseGetPointer(ev);
+    if (!tc.dragging) { vp.x = vp.y = 0; return { x: 0, y: 0, button: ev.button }; }
+    if (ev.type === "pointermove" && ev !== vp.ev) {     // the hover and the move listener both see the same event: count it once
+      vp.ev = ev; const r = dom.getBoundingClientRect();
+      vp.x = clampN(vp.x + ev.movementX / r.width * 2); vp.y = clampN(vp.y - ev.movementY / r.height * 2); placeCursor();
+    }
+    return { x: vp.x, y: vp.y, button: ev.button };
+  };
   const applySnap = () => { const on = snapping(); tc.setTranslationSnap(on ? 0.01 : null); tc.setRotationSnap(on ? 15 * DEG : null); tc.setScaleSnap(on ? 0.1 : null); };
   tc.addEventListener("dragging-changed", e => {
     if (e.value) {
       const list = ids(), sess = snapshot(list); if (!sess.list.length) return;
-      gz = { sess, pos0: piv.position.clone(), q0: piv.quaternion.clone() }; orbit.enabled = false;
+      gz = { sess, pos0: piv.position.clone(), q0: piv.quaternion.clone(), locked: locked() }; orbit.enabled = false;
+      if (gz.locked) { vp.x = vp.y = 0; placeCursor(); gizCur.hidden = false; }
     } else if (gz) {
-      const g = gz; gz = null; commitSession(g.sess); orbit.enabled = api.mode() === "orbit"; api.sendPresence(true); api.refreshHl(); api.renderCtx(true);
+      const g = gz; gz = null; gizCur.hidden = true; commitSession(g.sess); orbit.enabled = api.mode() === "orbit"; api.sendPresence(true); api.refreshHl(); api.renderCtx(true);
     }
   });
   tc.addEventListener("objectChange", () => {
@@ -331,8 +351,11 @@ function create(api) {
     else { d.fl = piv.scale.clone(); d.fw = d.fl; }
     apply(gz.sess, d); api.sendPresence(); api.refreshHl();
   });
+  document.addEventListener("pointerlockchange", () => {
+    if (gz && gz.locked && !locked()) { restore(gz.sess); tc.dragging = false; tc.axis = null; }    // dragging-changed then finds nothing changed and saves nothing
+  });
   function updateGizmo() {
-    const list = ids(), on = gizMode !== "off" && list.length && api.canWrite() && api.mode() === "orbit" && !op && !box && !api.placing() && !api.tool();
+    const list = ids(), on = gizMode !== "off" && list.length && api.canWrite() && !op && !box && !api.placing() && !api.tool();
     if (!on) { if (!gz) { tc.visible = false; tc.enabled = false; } return; }
     tc.visible = true; tc.enabled = true; applySnap();
     const mode = gizMode;
@@ -340,14 +363,15 @@ function create(api) {
     const space = mode !== "scale" && gizSpace === "local" ? "local" : "world";
     if (tc.space !== space) tc.setSpace(space);
     if (gz) return;
+    if (locked() && !tc.dragging) tc.pointerHover({ x: 0, y: 0, button: -1 });     // the handle under the crosshair lights up, also while walking
     piv.position.set(0, 0, 0); for (const id of list) piv.position.add(items.get(id).obj.position); piv.position.multiplyScalar(1 / list.length);   // no clones: this runs every frame
     if ((space === "local" || mode === "scale") && list.length === 1) piv.quaternion.copy(items.get(list[0]).obj.quaternion); else piv.quaternion.identity();
     piv.scale.set(1, 1, 1); piv.updateMatrixWorld(true);
   }
   function gizmoPointer(e) {
     if (!tc.visible || !tc.enabled || op) return false;
-    const r = dom.getBoundingClientRect();
-    tc.pointerHover({ x: (e.clientX - r.left) / r.width * 2 - 1, y: -(e.clientY - r.top) / r.height * 2 + 1, button: e.button });
+    if (locked()) { vp.x = vp.y = 0; tc.pointerHover({ x: 0, y: 0, button: e.button }); }
+    else { const r = dom.getBoundingClientRect(); tc.pointerHover({ x: (e.clientX - r.left) / r.width * 2 - 1, y: -(e.clientY - r.top) / r.height * 2 + 1, button: e.button }); }
     if (tc.axis === null) return false;
     orbit.enabled = false; return true;
   }
@@ -469,12 +493,12 @@ function create(api) {
     return el("div", { class: "xf-giz" }, el("span", { class: "label", text: "Гизмо" }), seg, sp, sn);
   }
   /* one numeric field; getV() -> value shown, setV(value) saves it; wheel over it changes it (Ctrl — a bigger step) */
-  function field(label, step, big, getV, setV, digits = 1) {
+  function field(label, step, big, getV, setV, digits = 1, byMagnitude = false) {
     const i = el("input", { type: "number", step: String(step), "aria-label": label, title: label + ": колесо мыши меняет значение, с Ctrl — крупнее" });
-    const show = () => { if (document.activeElement !== i) i.value = String(fmt(getV(), digits)); };
-    i.addEventListener("change", () => { const v = parseFloat(i.value); if (Number.isFinite(v)) setV(v); else show(); });
+    const show = force => { if (force || document.activeElement !== i) i.value = String(fmt(getV(), digits)); };
+    i.addEventListener("change", () => { const v = parseFloat(i.value); if (Number.isFinite(v)) setV(v); show(true); });
     i.addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Enter") i.blur(); });
-    i.addEventListener("wheel", e => { e.preventDefault(); e.stopPropagation(); const cur = parseFloat(i.value); const v = (Number.isFinite(cur) ? cur : getV()) + (e.deltaY < 0 ? 1 : -1) * (e.ctrlKey ? big : step); i.value = String(fmt(v, digits)); setV(v, "wheel"); }, { passive: false });
+    i.addEventListener("wheel", e => { e.preventDefault(); e.stopPropagation(); /* the next step starts from the item's own value, never from what the box happens to show */ const g = getV(), v = g + (e.deltaY < 0 ? 1 : -1) * (byMagnitude && g < 0 ? -1 : 1) * (e.ctrlKey ? big : step); setV(v, "wheel"); show(true); }, { passive: false });
     show(); return { el: i, show };
   }
   function panel(id) {
@@ -495,7 +519,7 @@ function create(api) {
     box.append(
       row("Позиция, мм (Z — высота)", g => axes.forEach((a, n) => { const f = field("Позиция " + a + ", мм", 10, 100, () => posUI[n](cur()), (v, how) => edit(posSet[n](cur(), v), how)); f.name = a; add(g, f); })),
       row("Поворот, °", g => axes.forEach((a, n) => { const f = field("Поворот " + a + ", °", 5, 15, () => rotUI[n](cur()), (v, how) => edit(rotSet[n](cur(), v), how)); f.name = a; add(g, f); })),
-      row("Масштаб", g => { axes.forEach((a, n) => { const f = field("Масштаб " + a, 0.05, 0.25, () => cur()[sKey[n]], (v, how) => edit(scaleTo(sKey[n], v), how), 3); f.name = a; add(g, f); }); g.append(lockBtn); }),
+      row("Масштаб", g => { axes.forEach((a, n) => { const f = field("Масштаб " + a, 0.05, 0.25, () => cur()[sKey[n]], (v, how) => edit(scaleTo(sKey[n], v), how), 3, true); f.name = a; add(g, f); }); g.append(lockBtn); }),
       row("Габариты Ш × Г × В, мм", g => { ["Ш", "Г", "В"].forEach((a, n) => { const k = sKey[n], ax = [0, 2, 1][n];
         const f = field("Габарит " + a + ", мм", 10, 100, () => localSize(it0().obj).getComponent(ax) * Math.abs(cur()[k]) * 1000, (v, how) => { const L = localSize(it0().obj).getComponent(ax); if (L > 1e-6 && v > 0) edit(scaleTo(k, v / 1000 / L), how); else f.show(); }, 0); f.name = a; add(g, f); }); }));
     const btns = el("div", { class: "row xf-btns" },
@@ -519,6 +543,8 @@ function create(api) {
   const api2 = {
     frame() { updateGizmo(); },
     busy: () => !!(op || gz),
+    dragging: () => !!gz,                                   // a gizmo handle is held: the view must not turn and the player must not walk
+    gizmoShown: () => gizMode !== "off" && tc.visible,
     touching: id => !!((op && op.sess.list.some(e => e.id === id)) || (gz && gz.sess.list.some(e => e.id === id))),
     live() { const s = op ? op.sess : gz ? gz.sess : null; if (!s) return null; const r3 = v => rnd(v, 1000); return s.list.slice(0, 60).map(e => { const o = e.it.obj; return { id: e.id, p: [r3(o.position.x), r3(o.position.y), r3(o.position.z)], r: [rnd(o.rotation.x, 1000), rnd(o.rotation.y, 1000), rnd(o.rotation.z, 1000)], s: [rnd(o.scale.x, 1000), rnd(o.scale.y, 1000), rnd(o.scale.z, 1000)] }; }); },
     begin, beginDrag(e) { if (op) return false; ptr.x = e.clientX; ptr.y = e.clientY; return begin("G", { source: "drag", pid: e.pointerId }); },
@@ -528,6 +554,7 @@ function create(api) {
     cancel() { if (op) finish(false); if (box) endBox(); },
     toggleHelp,
     /* read-only, for the Playwright test: the gizmo's state and the handles' scale (a negative one points the other way) */
+    axisAt(x, y) { const r = dom.getBoundingClientRect(), keep = tc.axis; tc.pointerHover({ x: (x - r.left) / r.width * 2 - 1, y: -(y - r.top) / r.height * 2 + 1, button: -1 }); const a = tc.axis; tc.axis = keep; return a; },   // test only: which handle lies under a screen point
     debug: () => ({ visible: tc.visible, enabled: tc.enabled, axis: tc.axis, mode: tc.mode, space: tc.space, dragging: tc.dragging, pickers: tc._gizmo.picker.translate.children.map(c => [c.name, c.scale.x]) }),
   };
   return api2;

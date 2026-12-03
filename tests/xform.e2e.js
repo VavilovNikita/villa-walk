@@ -381,7 +381,7 @@ function wsEditor() {
     /* search from the root finds it in the sub-folder and shows the path */
     await editor.click(".crumb >> text=Все модели"); await editor.fill("#libSearch", "sink");
     assert.strictEqual(await editor.locator("#libList .card:not(.fcard)").count(), 1);
-    assert.strictEqual((await editor.locator("#libList .card .cp").textContent()).replace(/\s+/g, " "), "Санузел › Раковины", "path shown with the search result");
+    assert.strictEqual((await editor.locator("#libList .card .cp").textContent()).replace(/\s+/g, " "), "№1 · Санузел › Раковины", "path shown with the search result");
     assert.strictEqual(await editor.locator("#libList .fcard").count(), 0, "search shows models from all folders, not folder cards");
     await editor.fill("#libSearch", "");
     /* the viewer sees the same folders and models, but no editing controls */

@@ -6,7 +6,7 @@ const crypto = require("crypto");
 const MAX_DEPTH = 3, MAX_FOLDERS = 200;
 const STARTER = ["Санузел", "Спальня", "Гостиная", "Терраса и сад", "Декор"];
 
-function createFolders({ app, getDoc, putDoc, del, collection, broadcast, keyOk, idOk, ID, clean, isObj, modelOut, deleteModel }) {
+function createFolders({ app, getDoc, putDoc, del, collection, broadcast, keyOk, idOk, ID, clean, isObj, modelOut, deleteModel, nums }) {
   const out = d => ({ parent: null, order: 0, ...d });
   const all = () => Object.fromEntries(Object.entries(collection("folders")).map(([id, d]) => [id, out(d)]));
   const newId = () => crypto.randomBytes(8).toString("hex");
@@ -98,10 +98,11 @@ function createFolders({ app, getDoc, putDoc, del, collection, broadcast, keyOk,
       return { ok: true, deleted: inside.length };
     }
     for (const c of childrenOf(id, map)) { const d = { ...collection("folders")[c], parent, at: Date.now() }; putDoc("folders", c, d); broadcast({ t: "folder.updated", id: c, doc: out(d) }); }
-    let moved = 0;
-    for (const [m, d] of Object.entries(models)) if ((d.folder || null) === id) { const next = { ...d, folder: parent }; putDoc("models", m, next); broadcast({ t: "model.updated", id: m, doc: modelOut(next) }); moved++; }
+    /* the models go to the end of the parent's numbers, in the order of their numbers here */
+    const moved = nums.moveInto(Object.keys(models).filter(m => (models[m].folder || null) === id), parent);
+    for (const [m, next] of moved) broadcast({ t: "model.updated", id: m, doc: modelOut(next) });
     del("folders", id); broadcast({ t: "folder.deleted", id });
-    return { ok: true, moved };
+    return { ok: true, moved: moved.length };
   });
 
   /* moves models into a folder (null = root); one model.updated each */
@@ -110,12 +111,9 @@ function createFolders({ app, getDoc, putDoc, del, collection, broadcast, keyOk,
     const b = isObj(req.body) ? req.body : {};
     if (!Array.isArray(b.ids) || !b.ids.length || b.ids.length > 300 || !b.ids.every(i => idOk(i, ID)) || !(b.folder === null || idOk(b.folder, ID))) return reply.code(400).send({ error: "invalid" });
     if (b.folder !== null && !getDoc("folders", b.folder)) return reply.code(404).send({ error: "not_found" });
-    let n = 0;
-    for (const m of b.ids) {
-      const d = getDoc("models", m); if (!d || (d.folder || null) === b.folder) continue;
-      const next = { ...d, folder: b.folder }; putDoc("models", m, next); broadcast({ t: "model.updated", id: m, doc: modelOut(next) }); n++;
-    }
-    return { ok: true, moved: n };
+    const moved = nums.moveInto(b.ids, b.folder);   // each gets the next number of the target folder, in the order of its number in the old one
+    for (const [m, next] of moved) broadcast({ t: "model.updated", id: m, doc: modelOut(next) });
+    return { ok: true, moved: moved.length };
   });
 
   return { all, ensurePath, exists: id => !!id && !!getDoc("folders", id) };

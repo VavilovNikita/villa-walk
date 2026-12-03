@@ -154,26 +154,39 @@ app.addHook("onSend", async (req, reply) => {
 });
 
 /* index.html is rendered per request: absolute paths get the prefix, <meta> tells the client where it lives and which environment it is */
-const INDEX_FILE = path.join(__dirname, "..", "public", "index.html");
-function renderIndex() {
-  let h = fs.readFileSync(INDEX_FILE, "utf8");
+const PUBLIC_DIR = path.join(__dirname, "..", "public");
+function renderPage(file, title) {
+  let h = fs.readFileSync(path.join(PUBLIC_DIR, file), "utf8");
   h = h.replace(/(\s(?:src|href)=")\/(?!\/)/g, "$1" + BASE + "/");
   const meta = `<meta name="base-path" content="${BASE}">` + (SANDBOX ? `<meta name="sandbox" content="1">` : "") +
     `<meta name="max-model-mb" content="${MAX_MODEL_BYTES / 1048576}"><meta name="max-texture-mb" content="${MAX_TEX_BYTES / 1048576}">`;
   h = h.replace(/(<meta charset="utf-8">)/, "$1\n" + meta);
-  if (SANDBOX) h = h.replace(/<title>[^<]*<\/title>/, "<title>Тренировка — Вилла Sunset Beach</title>");
+  if (SANDBOX) h = h.replace(/<title>[^<]*<\/title>/, "<title>Тренировка — " + title + "</title>");
   return h;
 }
-const sendIndex = async (req, reply) => reply.header("Content-Type", "text/html; charset=utf-8").header("Cache-Control", "no-cache").send(renderIndex());
+const sendPage = (file, title) => async (req, reply) => reply.header("Content-Type", "text/html; charset=utf-8").header("Cache-Control", "no-cache").send(renderPage(file, title));
+const sendIndex = sendPage("index.html", "Вилла Sunset Beach");
 app.get("/", { prefixTrailingSlash: "slash" }, sendIndex);
 app.get("/index.html", sendIndex);
-app.register(require("@fastify/static"), { root: path.join(__dirname, "..", "public"), maxAge: 0, index: false });
+/* the model catalog: its own page, no house, no scene, no websocket (public/catalog.html + catalog.js) */
+const sendCatalog = sendPage("catalog.html", "Каталог моделей");
+app.get("/catalog", sendCatalog);
+app.get("/catalog/", sendCatalog);
+app.register(require("@fastify/static"), { root: PUBLIC_DIR, maxAge: 0, index: false });
 app.register(require("@fastify/static"), { root: UPLOADS, prefix: "/uploads/", decorateReply: false, maxAge: "365d", immutable: true, index: false, dotfiles: "deny" });
 app.register(require("@fastify/static"), { root: MODELS, prefix: "/models/", decorateReply: false, cacheControl: false, index: false, dotfiles: "deny" });
 app.register(require("@fastify/multipart"), { limits: { fileSize: MAX_MODEL_BYTES, files: 1, fields: 6, fieldSize: 1024 } });
 
 /* models saved before thumbnails, folders or the "picked" mark have no such fields: expose the empty values without touching the stored rows */
-const modelOut = d => ({ thumb: null, thumbAt: null, folder: null, picked: false, ...d });
+const modelOut = d => ({ thumb: null, thumbAt: null, folder: null, picked: false, num: null, ...d });
+/* the number of a model inside its folder (server/modelnum.js); models of an older version get theirs now, by upload time, once */
+const nums = require("./modelnum").createModelNum({ collection, getDoc, putDoc, transaction: fn => db.transaction(fn)() });
+{ const n = nums.seed(); if (n) console.log("models: numbered " + n + " model(s) that had no number"); }
+/* what the catalog page needs and nothing else (no scene, items, paint, textures): the models, the folders, and whether the key it sent is the editor's */
+app.get("/api/catalog", async (req, reply) => {
+  reply.header("Cache-Control", "no-store");
+  return { models: models(), folders: folders.all(), edit: keyOk(req.headers["x-edit-key"]) };
+});
 /* light copies of the models (server/compress.js); COMPRESS=off switches the whole feature off */
 const compress = require("./compress").createCompressor({
   UPLOADS, getDoc, putDoc, collection, broadcast: m => broadcast(m), modelOut, enabled: !/^(0|off|false|no)$/i.test(process.env.COMPRESS || "on"),
@@ -273,7 +286,8 @@ function storeModel(tmp, { name, folder, by, replaceId, dup, thumbBy }) {
     compress.enqueue(id);
     return { id, doc: modelOut(doc), replaced: true };
   }
-  const doc = { name, file, ...orig, sizeBytes: size, by, at: Date.now(), thumb: null, thumbAt: null, folder: folder && folders.exists(folder) ? folder : null, ...pend };
+  const home = folder && folders.exists(folder) ? folder : null;
+  const doc = { name, file, ...orig, sizeBytes: size, by, at: Date.now(), thumb: null, thumbAt: null, folder: home, num: nums.next(home), ...pend };   // next number and the write: one synchronous step
   putDoc("models", id, doc);
   broadcast({ t: "model.added", id, doc });
   compress.enqueue(id);
@@ -388,7 +402,7 @@ app.patch("/api/models/:id", async (req, reply) => {
   if (b.name !== undefined) { const name = clean(b.name); if (!name) return reply.code(400).send({ error: "invalid" }); next.name = name; }
   if (b.folder !== undefined) {
     if (b.folder !== null && !(typeof b.folder === "string" && folders.exists(b.folder))) return reply.code(404).send({ error: "not_found" });
-    next.folder = b.folder;
+    if ((b.folder || null) !== (doc.folder || null)) { next.folder = b.folder; next.num = nums.next(b.folder); }   // another folder: the end of its numbers
   }
   /* which copy the participants download: the original instead of the compressed one (in case compression spoiled the model) */
   if (b.useOrig !== undefined) {
@@ -445,7 +459,7 @@ createPicked({
 
 /* ---- folders of the model library ---- */
 const folders = require("./folders").createFolders({
-  app, getDoc, putDoc, del: (c, id) => q.del.run(c, id), collection, broadcast: m => broadcast(m), keyOk, idOk, ID, clean, isObj, modelOut, deleteModel,
+  app, getDoc, putDoc, del: (c, id) => q.del.run(c, id), collection, broadcast: m => broadcast(m), keyOk, idOk, ID, clean, isObj, modelOut, deleteModel, nums,
 });
 
 /* ---- texture library ---- */

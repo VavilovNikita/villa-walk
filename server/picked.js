@@ -78,7 +78,7 @@ function createPicked({ app, UPLOADS, getDoc, putDoc, collection, transaction, b
     for (const d of dirs) { const parts = d.split("/"); for (let i = 1; i <= parts.length; i++) taken.add(parts.slice(0, i).join("/").toLowerCase()); }
     const pictures = [];
     for (let i = 0; i < rows.length; i += BATCH) pictures.push(...await Promise.all(rows.slice(i, i + BATCH).map(r => picture(r.doc, log))));
-    const entries = [], lines = [["Папка", "Название", "Файл", "Отмечено"]];
+    const entries = [], lines = [["Папка", "№", "Название", "Файл", "Отмечено"]];
     rows.forEach((r, i) => {
       let file = "нет превью";
       if (pictures[i]) {
@@ -90,7 +90,7 @@ function createPicked({ app, UPLOADS, getDoc, putDoc, collection, transaction, b
         taken.add((dirs[i] + "/" + file).toLowerCase());
         entries.push({ name: dirs[i] + "/" + file, data: pictures[i] });
       }
-      lines.push([r.folder, r.name, file, r.doc.pickedAt ? dayTimeRu(bangkok(r.doc.pickedAt)) : ""]);
+      lines.push([r.folder, Number.isInteger(r.doc.num) ? r.doc.num : "", r.name, file, r.doc.pickedAt ? dayTimeRu(bangkok(r.doc.pickedAt)) : ""]);
     });
     const csv = "﻿" + lines.map(l => l.map(csvCell).join(";")).join("\r\n") + "\r\n";
     entries.push({ name: "список.csv", data: Buffer.from(csv, "utf8") });

@@ -105,40 +105,12 @@ function applyFinish(m,finish,o){
 }
 
 /* ---------------- load house ---------------- */
-const loader=new THREE.GLTFLoader();
-if(window.MeshoptDecoder) loader.setMeshoptDecoder(window.MeshoptDecoder);   // compressed models (EXT_meshopt_compression)
+/* loading and showing a library model (GLTFLoader + meshopt, unquantize, the file that is served) lives in modelview.js: the catalog page uses the same code */
+const {loader,fetchBuf,unquantize,parseGltf,loadGltfProgress,normalizeModel,servedSize,loadFresh,fmtDims,fmtSize,mmOf,thumbSrc:modelThumbSrc,numText}=ModelView;
 let houseV=null;             // version requested last (newest wins)
 let houseShown=false;        // first model is on screen
 let shownV=null;             // version of the model that is on screen
 const loadGltf=url=>new Promise((res,rej)=>loader.load(url,res,undefined,rej));
-/* download with progress (fetch + ReadableStream); the file name is unique and served immutable, so the browser cache keeps it after the first time */
-async function fetchBuf(url,onProg,total){
-  const r=await fetch(url); if(!r.ok) throw new Error("http "+r.status);
-  const len=+r.headers.get("content-length")||total||0;
-  if(!r.body||!r.body.getReader){ const b=await r.arrayBuffer(); onProg&&onProg(1,b.byteLength,b.byteLength); return b; }
-  const rd=r.body.getReader(), parts=[]; let got=0;
-  for(;;){ const {done,value}=await rd.read(); if(done) break; parts.push(value); got+=value.length; if(onProg) onProg(len?Math.min(1,got/len):0,got,len); }
-  const out=new Uint8Array(got); let o=0; for(const c of parts){ out.set(c,o); o+=c.length; }
-  return out.buffer;
-}
-/* A compressed model keeps its vertex positions as normalised integers (KHR_mesh_quantization). The GPU un-normalises them, but three r128's CPU side (raycast, Box3, bounding spheres)
-   reads the raw integers, so a click missed the model and its size was wrong. Positions become plain floats (the node's own scale already restores the real size). */
-const NORM_DIV={Int16Array:32767,Uint16Array:65535,Int8Array:127,Uint8Array:255};
-function unquantize(root){
-  root.traverse(o=>{
-    if(!o.isMesh||!o.geometry) return;
-    const g=o.geometry, p=g.attributes.position; if(!p||!p.normalized) return;
-    const arr=p.isInterleavedBufferAttribute?p.data.array:p.array, div=NORM_DIV[arr.constructor.name]; if(!div) return;
-    const f=new Float32Array(p.count*3), signed=arr.constructor.name[0]==="I";
-    for(let i=0;i<p.count;i++){ f[i*3]=p.getX(i)/div; f[i*3+1]=p.getY(i)/div; f[i*3+2]=p.getZ(i)/div; }
-    if(signed) for(let i=0;i<f.length;i++) if(f[i]<-1) f[i]=-1;
-    g.setAttribute("position",new THREE.BufferAttribute(f,3));
-    g.boundingBox=null; g.boundingSphere=null;
-  });
-  return root;
-}
-const parseGltf=buf=>new Promise((res,rej)=>loader.parse(buf,Env.url("/uploads/"),g=>{ unquantize(g.scene); res(g); },rej));
-const loadGltfProgress=(url,onProg,total)=>fetchBuf(url,onProg,total).then(parseGltf);
 
 /* walks a scene and builds everything that depends on the house: materials, collision / floor lists, roof parts */
 function indexHouse(root){
@@ -337,7 +309,7 @@ renderer.domElement.addEventListener("pointermove",e=>{
     const p=floorPoint(false); if(p){ const it=items.get(ptr.drag.id); if(it){ it.obj.position.set(p.x,p.y,p.z); ptr.drag.moved=true; sendPresence(true); } }
   }
   if(mode==="walk"){
-    if(document.pointerLockElement===renderer.domElement){ look(e.movementX,e.movementY); if(placing) movePlacing(true); }
+    if(document.pointerLockElement===renderer.domElement){ if(!(xf&&xf.dragging())) look(e.movementX,e.movementY); if(placing) movePlacing(true); }   // a held gizmo handle takes the mouse movement instead
     else if(ptr.lookId===e.pointerId && ptr.last){ look((e.clientX-ptr.last.x)*1.4,(e.clientY-ptr.last.y)*1.4); ptr.last={x:e.clientX,y:e.clientY}; }
   }
 });
@@ -389,7 +361,8 @@ const clock=new THREE.Clock();
 function tick(){
   const dt=Math.min(clock.getDelta(),0.05);
   if(mode==="walk"){
-    const k=walk.keys; let f=(k.KeyW||k.ArrowUp?1:0)-(k.KeyS||k.ArrowDown?1:0)-walk.joy.y, s=(k.KeyD||k.ArrowRight?1:0)-(k.KeyA||k.ArrowLeft?1:0)+walk.joy.x;
+    const held=xf&&xf.dragging(), k=held?{}:walk.keys, jx=held?0:walk.joy.x, jy=held?0:walk.joy.y;   // while a gizmo handle is held the player stands still (the item would float along with the camera)
+    let f=(k.KeyW||k.ArrowUp?1:0)-(k.KeyS||k.ArrowDown?1:0)-jy, s=(k.KeyD||k.ArrowRight?1:0)-(k.KeyA||k.ArrowLeft?1:0)+jx;
     const len=Math.hypot(f,s);
     if(len>0.05){
       f/=Math.max(1,len); s/=Math.max(1,len);
@@ -426,8 +399,8 @@ function updateHint(){
   if(placing){ add(isTouch?"Наведите центр экрана и нажмите «Поставить»":"Кликните, куда поставить",""); add("отмена","Esc"); return; }
   if(mode==="walk"){
     if(isTouch){ add("Джойстик — идти, проведите пальцем — осмотреться, тап — выбрать стену или предмет"); return; }
-    if(document.pointerLockElement){ add("идти","WASD"); add("бегом","Shift"); add(tool?"применить — клик":"клик — выбрать"); add("освободить мышь","Esc"); }
-    else add("Кликните по сцене, чтобы начать прогулку");
+    if(document.pointerLockElement){ add("идти","WASD"); add("бегом","Shift"); add(tool?"применить — клик":"клик — выбрать"); if(!tool&&canWrite&&selected?.kind==="item") add("гизмо: прицел на ручку, клик и мышь"); add("освободить мышь","Esc"); }
+    else { add("Кликните по сцене, чтобы начать прогулку"); if(canWrite&&selected?.kind==="item"&&!tool) add("ручки гизмо можно тянуть мышью"); }
   } else {
     add(isTouch?"Палец — вращать, два пальца — приблизить. Тап по стене или предмету — выбрать":"Мышь: вращать, колесо — приблизить, правая кнопка — сдвинуть. Клик по стене или предмету — выбрать. Предмет можно тащить мышью");
     if(canWrite&&!isTouch){ add("двигать · вращать · масштаб","G R S"); add("все клавиши","?"); }
@@ -437,14 +410,14 @@ function updateHint(){
 /* ---------------- selection panel ---------------- */
 function select(s){
   selected=s; selIds.clear(); if(s?.kind==="item") selIds.add(s.id);
-  renderCtx(); highlight(); sendPresence(true);
+  renderCtx(); highlight(); sendPresence(true); updateHint();
 }
 /* several items at once (Shift+click, box, Ctrl+A); the last one is the main one */
 function selectItems(list,primary){
   list=list.filter(id=>items.has(id));
   if(!list.length){ select(null); return; }
   selected={kind:"item",id:primary&&list.includes(primary)?primary:list[list.length-1]}; selIds.clear(); list.forEach(i=>selIds.add(i));
-  renderCtx(); highlight(); sendPresence(true);
+  renderCtx(); highlight(); sendPresence(true); updateHint();
 }
 function toggleSelect(id){
   if(selected?.kind!=="item"){ selectItems([id]); return; }
@@ -799,12 +772,7 @@ let libQuery="", libSort="new", upq=null;   // upq: the upload queue (upq.js), c
 const cards=new Map();                   // "up:id" -> {patch()}
 const thumbJobs={q:[],running:false,seen:new Set(),failed:new Set()};
 
-const fmtDims=d=>d?d.join("×")+" мм":"— мм";
-const fmtSize=b=>b<1048576?Math.max(1,Math.round((b||0)/1024))+" КБ":(b/1048576).toFixed(1)+" МБ";
 const libOpen=()=>!$("lib").classList.contains("collapsed");
-const mmOf=sz=>[Math.round(sz.x*1000),Math.round(sz.z*1000),Math.round(sz.y*1000)];
-/* what the participants download: the compressed copy unless the editor chose the original (or none exists yet) */
-const servedSize=m=>!m?0:(m.liteFile&&!m.useOrig?m.sizeLite:(m.sizeOrig||m.sizeBytes))||0;
 const triText=n=>n>=1e6?(n/1e6).toFixed(1).replace(".",",")+" млн треугольников":n>=1000?Math.round(n/1000)+" тыс. треугольников":n+" треугольников";
 const mbText=n=>(n/1048576).toFixed(n>=10485760?0:1).replace(".",",")+" МБ";
 let compState={total:0,done:0};
@@ -836,15 +804,6 @@ function askDeleteBuiltin(){
     }}]);
 }
 
-/* uploaded models: normalise units / pivot (mm, cm -> m; origin at bottom centre) */
-function normalizeModel(root){
-  const bb=new THREE.Box3().setFromObject(root), sz=new THREE.Vector3(), c=new THREE.Vector3(); bb.getSize(sz); bb.getCenter(c);
-  let k=1; const mx=Math.max(sz.x,sz.y,sz.z); if(mx>60) k=0.001; else if(mx>6) k=0.01;
-  const wrap=new THREE.Group(); root.position.set(-c.x,-bb.min.y,-c.z); const inner=new THREE.Group(); inner.add(root); inner.scale.setScalar(k); wrap.add(inner);
-  return wrap;
-}
-/* own copy of a model, never shared with the scene: the caller disposes it */
-const loadFresh=m=>loadGltfProgress(Env.url("/uploads/")+m.file,null,servedSize(m)).then(g=>normalizeModel(g.scene));
 async function makeModelThumb(id){
   const m=models.get(id); if(!m) return;
   const wrap=await loadFresh(m);
@@ -905,8 +864,9 @@ function placeholder(failed){
   return el("div",{class:"ph"},cubeIcon(),el("span",{text:failed?"Нет превью":"Готовлю превью…"}));
 }
 /* one grid card. src() -> url | null, failed() -> bool, dims() -> [w,d,h] | null */
-function makeCard({id,kind,name,dims,extra,path,src,failed,onPlace,onInfo,onSelect,selected:isSel,build,picked,onPick}){
+function makeCard({id,kind,name,dims,extra,path,num,src,failed,onPlace,onInfo,onSelect,selected:isSel,build,picked,onPick}){
   const thumb=el("div",{class:"thumb"});
+  const numEl=num?el("span",{class:"cnum mono",title:"Номер модели в папке"}):null; if(numEl) thumb.append(numEl);   // bottom-left of the picture: the mark (top-left) and the "i" (top-right) stay free
   const main=el("button",{class:"card-main",title:"Поставить в сцену"},thumb,el("b",{class:"cn"}),el("span",{class:"mono cd"}),extra?el("span",{class:"mono ce"}):null,path?el("span",{class:"cp"}):null);
   const info=el("button",{class:"card-i ghost",text:"i",title:"Предпросмотр","aria-label":"Предпросмотр"});
   const root=el("div",{class:"card"},main,info);
@@ -921,6 +881,7 @@ function makeCard({id,kind,name,dims,extra,path,src,failed,onPlace,onInfo,onSele
   }
   const patch=()=>{
     if(mark){ const on=picked(); root.classList.toggle("picked",on); if(canWrite) mark.setAttribute("aria-checked",String(on)); else mark.hidden=!on; }
+    if(numEl){ const t=num(); numEl.textContent=t; numEl.hidden=!t; }
     const s=src(); main.querySelector(".cn").textContent=name();
     main.querySelector(".cd").textContent=fmtDims(dims());
     if(extra) main.querySelector(".ce").textContent=extra();
@@ -943,7 +904,6 @@ function makeCard({id,kind,name,dims,extra,path,src,failed,onPlace,onInfo,onSele
   return root;
 }
 
-const modelThumbSrc=m=>m.thumb?Env.url("/uploads/")+m.thumb+"?t="+(m.thumbAt||0):null;
 
 /* ---------------- folders of the uploaded models ---------------- */
 let libFolder=null;                      // folder being looked at (null = all models, the root)
@@ -1129,7 +1089,7 @@ function applyModels(list){
     const old=models.get(id), marked=!!old.picked!==!!doc.picked; models.set(id,doc);
     if(old.file!==doc.file) reloadModelItems(id);
     if(marked) pickUi.err="";
-    if(folderOf(doc)!==folderOf(old)||(marked&&pickOnly)) rerender=true; else cards.get("up:"+id)?.patch();
+    if(folderOf(doc)!==folderOf(old)||(marked&&pickOnly)||(libSort==="num"&&doc.num!==old.num)) rerender=true; else cards.get("up:"+id)?.patch();
   }
   if(rerender) scheduleLib();
   renderPickBar(); pv?.upd();
@@ -1188,8 +1148,9 @@ function renderLib(){
   } else {
     if(libFolder&&!folders.has(libFolder)) libFolder=null;
     const searching=!!q||pickOnly;
-    let list=[...models.entries()].filter(([,m])=>hit(m.name||"Модель")&&(!pickOnly||m.picked)&&(searching||folderOf(m)===libFolder));
-    list.sort(libSort==="name"?(a,b)=>String(a[1].name).localeCompare(String(b[1].name),"ru"):(a,b)=>(b[1].at||0)-(a[1].at||0));
+    let list=[...models.entries()].filter(([,m])=>ModelView.matches(m,q)&&(!pickOnly||m.picked)&&(searching||folderOf(m)===libFolder));   // "12", "#12", "№12" also find the model with that number
+    const byNum=(a,b)=>(a[1].num??1e9)-(b[1].num??1e9)||(a[1].at||0)-(b[1].at||0);
+    list.sort(libSort==="name"?(a,b)=>String(a[1].name).localeCompare(String(b[1].name),"ru"):libSort==="num"?(searching?(a,b)=>String(folderPath(folderOf(a[1]))).localeCompare(String(folderPath(folderOf(b[1]))),"ru")||byNum(a,b):byNum):(a,b)=>(b[1].at||0)-(a[1].at||0));
     if(!searching){
       L.append(crumbBar());
       for(const fid of folderKids(libFolder)) L.append(folderCard(fid));
@@ -1200,7 +1161,8 @@ function renderLib(){
     else if(!list.length&&!folderKids(libFolder).length) L.append(el("div",{class:"meta empty",text:libFolder?"В этой папке пока пусто. Загрузите модель или перетащите сюда из другой папки.":"Пока ничего не загружено."}));
     for(const[id]of list){
       L.append(makeCard({id,kind:"up",name:()=>models.get(id)?.name||"Модель",dims:()=>models.get(id)?.dims||null,extra:()=>fmtSize(servedSize(models.get(id))),
-        path:searching?()=>{ const m=models.get(id); return m&&folderOf(m)?folderPath(folderOf(m)):"Все модели"; }:null,
+        num:()=>numText(models.get(id)),
+        path:searching?()=>{ const m=models.get(id); return (numText(m)?numText(m)+" · ":"")+(m&&folderOf(m)?folderPath(folderOf(m)):"Все модели"); }:null,
         selected:libSel.has(id),onSelect:()=>{ if(libSel.has(id)) libSel.delete(id); else libSel.add(id); renderLib(); },
         picked:()=>!!models.get(id)?.picked,onPick:v=>pickOne(id,v),
         src:()=>{ const m=models.get(id); return m?modelThumbSrc(m):null; },failed:()=>thumbJobs.failed.has(id),
@@ -1224,9 +1186,7 @@ if(innerWidth<720) toggleLib();
 let pv=null;
 function closePreview(){
   if(!pv) return; const p=pv; pv=null;
-  cancelAnimationFrame(p.raf); p.ro.disconnect(); p.controls.dispose(); p.st.remove();
-  if(p.obj) Thumbs.disposeObject(p.obj);
-  p.renderer.dispose(); p.renderer.forceContextLoss?.(); p.root.remove();
+  p.mv.dispose(); p.root.remove();
   document.removeEventListener("keydown",p.onKey,true); p.opener?.focus?.();
 }
 async function openPreview(ref){
@@ -1235,7 +1195,7 @@ async function openPreview(ref){
   if(!cur()) return;
   const title=()=>cur()?.name||"Модель";
   const dimsNow=()=>cur()?.dims||null;
-  const folderLine=el("div",{class:"meta pv-folder"}), sizeLine=el("div",{class:"meta mono pv-size"}), compLine=el("div",{class:"meta pv-comp"}), compRow=el("div",{class:"row pv-comprow",hidden:""});
+  const numLine=el("div",{class:"meta mono pv-num"}), folderLine=el("div",{class:"meta pv-folder"}), sizeLine=el("div",{class:"meta mono pv-size"}), compLine=el("div",{class:"meta pv-comp"}), compRow=el("div",{class:"row pv-comprow",hidden:""});
   const h2=el("h2",{id:"pvTitle",text:title()}), dimsEl=el("div",{class:"meta mono"}), msg=el("div",{class:"meta",role:"status"});
   const view=el("div",{class:"pv-view"},el("div",{class:"pv-load",text:"Загружаю модель…"}));
   const actions=el("div",{class:"row pv-actions"}), confirmRow=el("div",{class:"row pv-confirm",hidden:""}), headRow=el("div",{class:"pv-head"},h2);
@@ -1244,12 +1204,12 @@ async function openPreview(ref){
   pickBox.onchange=async()=>{ pickBox.disabled=true; const ok=await pickOne(ref.id,pickBox.checked); pickBox.disabled=false; msg.textContent=ok?"":"Не удалось изменить отметку."; upd(); };
   const dlg=el("div",{class:"panel pv-dlg",role:"dialog","aria-modal":"true","aria-labelledby":"pvTitle"},headRow,view,
     el("div",{class:"meta",text:"Крутите мышью или пальцем, колесо или щипок — масштаб."}),dimsEl,
-    sizeLine,compLine,compRow,folderLine,pickRow,pickLine,actions,confirmRow,msg);
+    sizeLine,compLine,compRow,numLine,folderLine,pickRow,pickLine,actions,confirmRow,msg);
   const root=el("div",{id:"pv",class:"pv-back"},dlg); document.body.append(root);
   root.addEventListener("pointerdown",e=>{ if(e.target===root) closePreview(); });
   const useOrig=el("input",{type:"checkbox",id:"pvUseOrig"}), recomp=el("button",{id:"pvRecomp",text:"Пережать заново"});
   const compSync=()=>{ const m=cur(); if(!m||!canWrite){ compRow.hidden=true; return; } compRow.hidden=false; const has=!!m.liteFile; useOrig.disabled=!has; useOrig.checked=!!m.useOrig; useOrig.parentNode.style.opacity=has?"":".5"; recomp.disabled=compressing(m); };
-  const upd=()=>{ if(!cur()){ closePreview(); toast("Модель удалена."); return; } h2.textContent=title(); dimsEl.textContent=fmtDims(dimsNow()); const fo=folderOf(cur()); folderLine.textContent="Папка: "+(fo?folderPath(fo):"Все модели");
+  const upd=()=>{ if(!cur()){ closePreview(); toast("Модель удалена."); return; } h2.textContent=title(); dimsEl.textContent=fmtDims(dimsNow()); const fo=folderOf(cur()); folderLine.textContent="Папка: "+(fo?folderPath(fo):"Все модели"); numLine.textContent=numText(cur())?"Номер в папке: "+numText(cur()):""; numLine.hidden=!numLine.textContent;
     sizeLine.textContent="Скачивается: "+fmtSize(servedSize(cur())); compLine.textContent=compressText(cur()); compSync();
     const on=!!cur().picked; pickRow.hidden=!canWrite; pickBox.checked=on; pickLine.hidden=canWrite||!on; };
   compRow.append(el("label",{class:"pv-orig",title:"Если после сжатия модель выглядит хуже, участники будут скачивать исходный файл"},useOrig,el("span",{text:"Отдавать оригинал вместо сжатой"})),recomp);
@@ -1292,31 +1252,13 @@ async function openPreview(ref){
     actions.append(mv,ren,del);
   }
 
-  /* own renderer, created on open and released on close */
-  const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true}); renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.outputEncoding=THREE.sRGBEncoding; renderer.setClearColor(0,0);
-  const cam=new THREE.PerspectiveCamera(35,1,0.01,500);
-  const p=pv={root,renderer,controls:null,st:null,obj:null,raf:0,ro:null,opener:document.activeElement,cam};
-  p.upd=upd;
+  /* the viewer itself (renderer, orbit, framing, loop) is shared with the catalog: modelview.js */
+  const p=pv={root,mv:null,controls:null,opener:document.activeElement,upd};
   p.onKey=e=>{ if(e.key==="Escape"){ e.stopPropagation(); closePreview(); } else if(e.key!=="Tab"&&!e.target.closest?.("input")) e.stopPropagation(); }; // hotkeys of the scene stay silent while the window is open
   document.addEventListener("keydown",p.onKey,true);
-  p.ro=new ResizeObserver(()=>{ const w=view.clientWidth,h=view.clientHeight; if(w&&h){ renderer.setSize(w,h,false); cam.aspect=w/h; cam.updateProjectionMatrix(); } });
-  const cv=renderer.domElement; cv.className="pv-cv"; cv.setAttribute("aria-label","3D-предпросмотр"); p.ro.observe(view);
-  p.controls=new THREE.OrbitControls(cam,cv); p.controls.enableDamping=true; p.controls.dampingFactor=0.08; p.controls.autoRotate=true; p.controls.autoRotateSpeed=1.2; p.controls.enablePan=false;
-  p.controls.addEventListener("start",()=>{ p.controls.autoRotate=false; });
+  p.mv=ModelView.mount(view,()=>loadFresh(cur()),{onLoaded:mv=>{ dimsEl.textContent=fmtDims(dimsNow()||mmOf(mv.st.size)); }});
+  p.controls=p.mv.controls; p.mv.canvas.setAttribute("aria-label","3D-предпросмотр");
   (canWrite?place:close).focus();
-  let obj;
-  try{ obj=await loadFresh(cur()); }
-  catch(e){ console.warn(e); if(pv===p) view.firstChild.textContent="Не удалось загрузить модель."; return; }
-  if(pv!==p){ Thumbs.disposeObject(obj); return; }
-  p.obj=obj; p.st=Thumbs.stage(obj);
-  dimsEl.textContent=fmtDims(dimsNow()||mmOf(p.st.size));
-  const r=Math.max(p.st.size.length()/2,0.05), c=p.st.center;
-  cam.position.set(c.x+r*2.6*Math.sin(0.61)*Math.cos(0.5),c.y+r*2.6*Math.sin(0.5),c.z+r*2.6*Math.cos(0.61)*Math.cos(0.5));
-  p.controls.target.copy(c); p.controls.minDistance=r*0.8; p.controls.maxDistance=r*8; cam.near=r/50; cam.far=r*40; cam.updateProjectionMatrix(); p.controls.update();
-  view.textContent=""; view.append(cv);
-  const w=view.clientWidth,h=view.clientHeight; renderer.setSize(w,h,false); cam.aspect=w/h; cam.updateProjectionMatrix();
-  const loop=()=>{ if(pv!==p) return; p.raf=requestAnimationFrame(loop); p.controls.update(); renderer.render(p.st.scene,cam); };
-  loop();
 }
 
 /* upload */
@@ -1882,7 +1824,7 @@ function boot(){
   else askName("Как вас зовут?","",false).then(n=>{ Sync.setName(n); go(); });
 }
 /* read-only snapshot for the Playwright test (tests/house.e2e.js) */
-window.__villa=()=>({modelReady:modelReady.size>0,preview:pv?{az:pv.controls.getAzimuthalAngle(),polar:pv.controls.getPolarAngle(),loaded:!!pv.obj}:null,
+window.__villa=()=>({modelReady:modelReady.size>0,preview:pv?{az:pv.controls.getAzimuthalAngle(),polar:pv.controls.getPolarAngle(),loaded:!!pv.mv.obj}:null,
   cards:[...cards.keys()],houseV,shownV,mode,items:items.size,geoms:renderer.info.memory.geometries,walkY:walk.pos.y,
   colors:Object.fromEntries([...materials].map(([n,m])=>[n,hexOf(m.mat.color)])),ownCount:meshes.filter(o=>o.userData.ownMat).length,
   tool,uvTex:[...items.values()].filter(h=>h.texMats&&h.texMats.some(m=>m.userData.mapClone)).length,texLib:Tex.library.size,texMats:houseTex.size,texCache:Tex.cacheSize(),texItems:texItems.size,texBrush});
@@ -1897,11 +1839,12 @@ window.__villaFolder=()=>libFolder;
 window.__villaModelTris=async id=>{ const w=await modelCache.get(id); let t=0; w.traverse(o=>{ if(o.isMesh){ const g=o.geometry; t+=(g.index?g.index.count:g.attributes.position.count)/3; } }); return t; };
 window.__villaAddList=()=>addList().map(x=>x.doc.type);
 window.__villaBuiltinLoaded=()=>!!LIB;
-window.__villaWalkAim=(x,z,yaw)=>{ walk.pos.set(x,walk.pos.y,z); walk.yaw=yaw; walk.pitch=-0.1; };
+window.__villaWalkAim=(x,z,yaw,pitch)=>{ walk.pos.set(x,walk.pos.y,z); walk.yaw=yaw; walk.pitch=pitch==null?-0.1:pitch; };
 window.__villaCrosshairClick=()=>clickSelect(true);   // what a click does while the pointer is locked in Walk
 window.__villaPick=(x,y)=>{ const r=renderer.domElement.getBoundingClientRect(); ndc.set((x-r.left)/r.width*2-1,-((y-r.top)/r.height)*2+1); const h=pickAt(false); return h?{name:h.object.name,mat:h.object.userData.matName||null,item:itemIdOf(h.object),dist:h.distance}:null; };
-window.__villaCam=()=>({pos:camera.position.toArray(),fov:camera.fov});
+window.__villaCam=()=>({pos:camera.position.toArray(),fov:camera.fov,yaw:walk.yaw,pitch:walk.pitch,locked:!!document.pointerLockElement});
 window.__villaGizmo=()=>xf.debug();
+window.__villaGizmoAt=(x,y)=>xf.axisAt(x,y);
 window.__villaSelectItems=ids=>selectItems(ids);
 window.__villaScreen=(x,y,z)=>{ const v=new THREE.Vector3(x,y,z).project(camera); const r=renderer.domElement.getBoundingClientRect(); return [r.left+(v.x+1)/2*r.width,r.top+(1-v.y)/2*r.height]; };
 window.__villaView=(pos,target)=>{ if(mode!=="orbit") return; camera.position.set(...pos); orbit.target.set(...target); orbit.update(); };

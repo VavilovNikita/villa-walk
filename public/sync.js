@@ -31,7 +31,19 @@ const S={ profile, canEdit:false, peerId:null, online:false, on, peerMap:new Map
 
 function send(m){ if(ws&&ws.readyState===1&&S.online){ ws.send(JSON.stringify(m)); return true; } return false; }
 
+/* The server echoes every item write back to its sender. While newer writes of ours are still on the way, an earlier echo carries an older
+   document: applying it would roll the item (and the panel's next wheel step) back. So each own write counts as "in flight" and its echo is
+   dropped unless it is the last one; the last echo is the document we hold. Reset whenever the state is re-read or the server refuses something. */
+const inflight=new Map();
+const sent=id=>inflight.set(id,(inflight.get(id)||0)+1);
+function staleEcho(id,doc){
+  const n=inflight.get(id); if(!n||!doc||doc.by!==profile.uid) return false;
+  if(n>1){ inflight.set(id,n-1); return true; }
+  inflight.delete(id); return false;
+}
+
 async function loadState(){
+  inflight.clear();
   try{ const r=await fetch(Env.url("/api/state"),{cache:"no-store"}); if(!r.ok) throw new Error("http "+r.status); emit("state",await r.json()); }
   catch(e){ console.warn("state",e); }
 }
@@ -50,12 +62,14 @@ function open(){
         S.peerMap=new Map(m.list.map(p=>{ const old=S.peerMap.get(p.peerId); return [p.peerId,Object.assign({},old,p)]; }));
         emit("peers",S.peers()); break;
       case "presence": { const p=S.peerMap.get(m.peerId); if(p) p.presence=m.d; break; }
+      case "item.set": if(!staleEcho(m.id,m.doc)) emit(m.t,m); break;
+      case "items.set": m.items=(m.items||[]).filter(e=>!(e&&staleEcho(e.id,e.doc))); if(m.items.length) emit(m.t,m); break;
       case "error": console.warn("server rejected",m.ref,m.code); emit("error",m); loadState(); break;
       default: emit(m.t,m);
     }
   };
   ws.onclose=()=>{
-    const was=S.online; S.online=false; S.peerMap=new Map(); ws=null;
+    inflight.clear(); const was=S.online; S.online=false; S.peerMap=new Map(); ws=null;
     if(was||!wasOnline) emit("status",false);
     emit("peers",[]);
     clearTimeout(timer); timer=setTimeout(open,Math.min(10000,500*2**retry++)+Math.random()*300);
@@ -72,10 +86,10 @@ S.resetPaint=id=>send({t:"paint.reset",id});
 S.setPart=(id,doc)=>send({t:"part.set",id,doc});
 S.resetPart=id=>send({t:"part.reset",id});
 S.setSwatches=colors=>send({t:"swatches.set",colors});
-S.commitItem=(id,doc)=>send({t:"item.set",id,doc});
+S.commitItem=(id,doc)=>{ const ok=send({t:"item.set",id,doc}); if(ok) sent(id); return ok; };
 S.removeItem=id=>send({t:"item.delete",id});
 /* a group is sent in chunks of 40 (one websocket frame is limited); false if any chunk could not be sent */
-S.commitItems=list=>{ let ok=true; for(let i=0;i<list.length;i+=40) ok=send({t:"items.set",items:list.slice(i,i+40).map(([id,doc])=>({id,doc}))})&&ok; return ok; };
+S.commitItems=list=>{ let ok=true; for(let i=0;i<list.length;i+=40){ const part=list.slice(i,i+40), r=send({t:"items.set",items:part.map(([id,doc])=>({id,doc}))}); if(r) part.forEach(([id])=>sent(id)); ok=r&&ok; } return ok; };
 S.removeItems=ids=>{ let ok=true; for(let i=0;i<ids.length;i+=100) ok=send({t:"items.delete",ids:ids.slice(i,i+100)})&&ok; return ok; };
 
 async function api(method,url,body,extra){
@@ -124,6 +138,8 @@ S.uploadTexture=fd=>api("POST",Env.url("/api/textures"),fd);
 S.patchTexture=(id,patch)=>api("PATCH",Env.url("/api/textures/")+encodeURIComponent(id),JSON.stringify(patch),{"content-type":"application/json"});
 S.removeTexture=id=>api("DELETE",Env.url("/api/textures/")+encodeURIComponent(id));
 
+/* the catalog page: models and folders only, and whether our key is the editor's ({models, folders, edit}); no websocket involved */
+S.catalog=async()=>{ const r=await fetch(Env.url("/api/catalog"),{cache:"no-store",headers:{"x-edit-key":key}}); if(!r.ok) throw new Error("http "+r.status); return r.json(); };
 S.houseInfo=async()=>{ const r=await fetch(Env.url("/api/house"),{cache:"no-store",headers:{"x-edit-key":key}}); if(!r.ok) throw new Error("http "+r.status); return r.json(); };
 S.restoreHouse=name=>api("POST",Env.url("/api/house/restore"),JSON.stringify({name}),{"content-type":"application/json"});
 S.uploadHouse=(file,onProgress)=>{ const fd=new FormData(); fd.append("file",file,file.name); return xhrPost(Env.url("/api/house"),fd,onProgress); };

@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Каталог моделей — Вилла Sunset Beach</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* The model catalog: a page of its own (no house, no scene, no websocket). Tree of folders | grid of cards | big 3D view of the chosen model. Same look as the villa page. */
+:root{
+  --bg:#dfe7e4; --panel:rgba(250,251,248,.93); --panel-solid:#fafbf8; --ink:#1d2622; --muted:#5f6d67;
+  --line:rgba(29,38,34,.14); --accent:#2f6f62; --accent-ink:#ffffff; --accent-soft:rgba(47,111,98,.12);
+  --warn:#9a5b12; --danger:#a33a2b; --shadow:0 6px 24px rgba(20,30,26,.16);
+  --f-ui:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#15201c; --panel:rgba(26,34,31,.93); --panel-solid:#1a221f; --ink:#e7eeea; --muted:#9db0a8;
+  --line:rgba(231,238,234,.14); --accent:#6fc2ae; --accent-ink:#0e1a16; --accent-soft:rgba(111,194,174,.16);
+  --warn:#e2a95a; --danger:#f08a7a; --shadow:0 6px 24px rgba(0,0,0,.45); color-scheme:dark}}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.35 var(--f-ui);display:flex;flex-direction:column;overflow:hidden;
+  padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--panel-solid);border-radius:8px;padding:6px 10px;min-height:32px}
+button:hover{border-color:var(--accent)}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+button.ghost{background:transparent}
+button:disabled{opacity:.5;cursor:default}
+button[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--ink)}
+.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.meta{font-size:12.5px;color:var(--muted)}
+.label{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+a{color:var(--accent)}
+
+header.bar{flex:none;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:calc(8px + env(safe-area-inset-top,0px)) 12px 8px;background:var(--panel);border-bottom:1px solid var(--line)}
+header.bar h1{font-size:15px;font-weight:600;margin:0 6px 0 2px;white-space:nowrap}
+.back{white-space:nowrap;text-decoration:none;font-weight:500}
+#q{flex:1 1 180px;min-width:120px;max-width:340px;height:32px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel-solid);box-sizing:border-box}
+select{height:32px;border:1px solid var(--line);border-radius:8px;background:var(--panel-solid);padding:0 4px}
+.sp{flex:1}
+#err{color:var(--danger);font-size:12.5px}
+
+main{flex:1;min-height:0;display:grid;grid-template-columns:240px minmax(0,1fr) 0;position:relative}
+main.open{grid-template-columns:240px minmax(0,1fr) minmax(360px,440px)}
+#tree{overflow:auto;padding:10px 8px;border-right:1px solid var(--line);background:var(--panel)}
+#tree .label{display:block;padding:0 6px 6px}
+.tn{display:flex;width:100%;align-items:center;gap:6px;text-align:left;border:0;background:transparent;border-radius:7px;padding:5px 6px;min-height:30px}
+.tn:hover{background:var(--accent-soft)}
+.tn[aria-current="true"]{background:var(--accent);color:var(--accent-ink)}
+.tn .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tn .ct{font-size:11.5px;opacity:.75}
+#center{overflow:auto;padding:12px;min-width:0}
+#note{padding:0 2px 8px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;align-content:start}
+.card{position:relative;min-width:0}
+.card>button{display:flex;flex-direction:column;align-items:stretch;gap:2px;text-align:left;padding:6px 6px 7px;height:auto;width:100%;min-width:0}
+.card .thumb{position:relative;aspect-ratio:1;max-width:256px;width:100%;margin:0 auto;border-radius:6px;background:var(--accent-soft);overflow:hidden}
+.card .thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
+.card .thumb .ph{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:11px;text-align:center}
+.card .cn{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 2px}
+.card .cd{font-size:10.5px;color:var(--muted);padding:0 2px}
+.card .cp{font-size:10.5px;color:var(--accent);padding:0 2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cnum{position:absolute;left:6px;bottom:6px;padding:1px 6px;border-radius:5px;background:var(--panel);font-size:11px;line-height:16px;box-shadow:0 0 0 1px var(--line)}
+.card .ok{position:absolute;top:8px;left:8px;width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font:700 14px/1 var(--f-ui);pointer-events:none}
+.card.picked>button{border-color:var(--accent);box-shadow:inset 0 0 0 2px var(--accent)}
+.card.cur>button{outline:2px solid var(--ink);outline-offset:1px}
+.empty{padding:20px 4px;color:var(--muted)}
+
+#detail{border-left:1px solid var(--line);background:var(--panel);overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px;min-width:0}
+#detail[hidden]{display:none!important}
+.dhead{display:flex;align-items:flex-start;gap:8px}
+.dhead h2{flex:1;margin:0;font-size:17px;overflow-wrap:anywhere}
+#view{position:relative;flex:none;width:100%;aspect-ratio:1;max-height:56vh;border-radius:10px;overflow:hidden;background:#fff;touch-action:none}
+#view canvas{display:block;width:100%;height:100%;outline:none}
+#view .pv-load{position:absolute;inset:0;display:grid;place-items:center;color:#555;padding:8px;text-align:center}
+.vtools{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.seg{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:transparent}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:13px}
+.dl dt{color:var(--muted)} .dl dd{margin:0;overflow-wrap:anywhere}
+.pickrow{display:flex;align-items:center;gap:8px;font-size:14px}
+.pickrow input{width:20px;height:20px}
+.navrow{display:flex;gap:6px}
+#bTree{display:none}
+
+@media (max-width:760px){
+  main,main.open{grid-template-columns:minmax(0,1fr)}
+  #bTree{display:inline-block}
+  #tree{display:none;position:absolute;z-index:6;left:0;top:0;bottom:0;width:min(86vw,320px);box-shadow:var(--shadow);border-right:1px solid var(--line)}
+  body.tree-open #tree{display:block}
+  #detail{position:fixed;inset:0;z-index:10;border:0;background:var(--panel-solid);padding-top:calc(12px + env(safe-area-inset-top,0px));padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+  #view{max-height:50vh}
+  #grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  header.bar h1{display:none}
+}
+</style>
+</head>
+<body>
+<header class="bar">
+  <a class="back" href="/">← К вилле</a>
+  <h1>Каталог моделей</h1>
+  <button id="bTree" class="ghost" aria-expanded="false" aria-controls="tree">Папки</button>
+  <input id="q" type="search" placeholder="Название или номер (№12)" aria-label="Поиск по названию или номеру" autocomplete="off">
+  <select id="sort" aria-label="Сортировка"><option value="new">Новые</option><option value="name">По названию</option><option value="num">По номеру</option></select>
+  <button id="bPick" aria-pressed="false" title="Показать отмеченные модели из всех папок">Только выбранные</button>
+  <button id="bZip" disabled>Скачать выбранные (0)</button>
+  <button id="bRefresh" class="ghost" title="Загрузить список заново">Обновить</button>
+  <span id="err" role="alert" hidden></span>
+</header>
+<main id="main">
+  <nav id="tree" aria-label="Папки"></nav>
+  <section id="center" aria-label="Модели"><div id="note" class="meta" role="status"></div><div id="grid"></div></section>
+  <aside id="detail" hidden aria-label="Модель">
+    <div class="dhead"><h2 id="dTitle"></h2><button id="dClose" class="ghost" aria-label="Закрыть">✕</button></div>
+    <div id="view"></div>
+    <div class="vtools">
+      <button id="bReset">Сбросить вид</button>
+      <div class="seg" role="group" aria-label="Фон"><button id="bgWhite" aria-pressed="true">Белый</button><button id="bgGray" aria-pressed="false">Серый</button></div>
+      <span class="sp"></span>
+      <div class="navrow"><button id="bPrev" aria-label="Предыдущая модель" title="←">←</button><button id="bNext" aria-label="Следующая модель" title="→">→</button></div>
+    </div>
+    <dl class="dl" id="dMeta"></dl>
+    <label class="pickrow" id="pickRow"><input type="checkbox" id="pickBox"><span>Выбрано</span></label>
+    <div class="meta" id="pickLine">✓ Выбрано</div>
+    <div class="meta" id="dMsg" role="status"></div>
+  </aside>
+</main>
+<script src="/base.js"></script>
+<script src="/vendor/three.min.js"></script>
+<script src="/vendor/GLTFLoader.js"></script>
+<script src="/vendor/meshopt_decoder.js"></script>
+<script src="/vendor/OrbitControls.js"></script>
+<script src="/thumbs.js"></script>
+<script src="/modelview.js"></script>
+<script src="/sync.js"></script>
+<script src="/catalog.js"></script>
+</body>
+</html>
