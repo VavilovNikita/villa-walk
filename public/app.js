@@ -50,6 +50,16 @@ addEventListener("resize",resize); resize();
 
 /* ---------------- state ---------------- */
 const PASS=new Set(["Стекло","Стекло — матовая полоса","Двери","Растения","Навес — стекло","Бассейн — вода","Море"]);
+/* The house model may be the whole hotel with the villa standing in it (scripts/build-hotel.js, README "Модель отеля"). Everything of the hotel that shares a name
+   with the villa is renamed there with this prefix, so a repaint of the villa (keyed by material / piece name) never reaches it. For what the viewer decides by name
+   (glass can be walked through, grass is a floor) "Отель — Стекло" is still a glass, and so is a Blender copy "Стекло.001". */
+const HOTEL_PREFIX="Отель — ";
+const matKey=n=>typeof n!=="string"?"":(n.startsWith(HOTEL_PREFIX)?n.slice(HOTEL_PREFIX.length):n).replace(/\.\d+$/,"");
+const isPassName=n=>PASS.has(matKey(n));
+const isLawn=n=>matKey(n)==="Газон";
+/* the villa's plot (its fence and the sea strip are outside it) in the villa's own coordinates, which the hotel model is built in: the roof button hides the villa's roof, not the hotel's */
+const VILLA_PLOT={x0:-1.2,x1:10.6,z0:-10.1,z1:10.2};
+const inVillaPlot=bb=>bb.min.x>=VILLA_PLOT.x0&&bb.max.x<=VILLA_PLOT.x1&&bb.min.z>=VILLA_PLOT.z0&&bb.max.z<=VILLA_PLOT.z1;   // wholly inside: a ground plane that merely passes under the villa is not the villa
 const materials=new Map();   // name -> {mat, orig, o:{r,m}}
 const meshes=[];             // every mesh of the house
 const solids=[], floorsAll=[], roofParts=[];
@@ -116,18 +126,20 @@ const loadGltf=url=>new Promise((res,rej)=>loader.load(url,res,undefined,rej));
 
 /* walks a scene and builds everything that depends on the house: materials, collision / floor lists, roof parts */
 function indexHouse(root){
-  const idx={materials:new Map(),meshes:[],solids:[],floorsAll:[],roofParts:[]};
+  const idx={materials:new Map(),meshes:[],solids:[],floorsAll:[],roofParts:[],hotel:false};
+  root.traverse(o=>{ if(o.isMesh&&o.material.name&&o.material.name.startsWith(HOTEL_PREFIX)) idx.hotel=true; });   // the hotel model: see HOTEL_PREFIX
   root.traverse(o=>{
     if(!o.isMesh) return;
     const m=o.material, name=m.name||"Без названия";
     if(!idx.materials.has(name)) idx.materials.set(name,{mat:m,orig:hexOf(m.color),o:{r:m.roughness,m:m.metalness}});
     if(m.transparent){ m.depthWrite=false; o.renderOrder=2; }
-    o.castShadow=!m.transparent; o.receiveShadow=true;
+    const bb=new THREE.Box3().setFromObject(o), mine=!idx.hotel||inVillaPlot(bb);
+    /* in the hotel model only the villa casts shadows: the sun's shadow box (±18 m round the villa) is tuned for it, and a neighbour's roof must not darken its rooms */
+    o.castShadow=!m.transparent&&mine; o.receiveShadow=true;
     o.userData.matName=name; o.userData.baseMat=m; idx.meshes.push(o);
-    if(!PASS.has(name)) idx.solids.push(o);
-    if(!["Стекло","Стекло — матовая полоса","Навес — стекло","Растения"].includes(name)) idx.floorsAll.push(o);
-    const bb=new THREE.Box3().setFromObject(o);
-    if(bb.min.y>2.12 && !/^Сала/.test(o.name) && name!=="Море") idx.roofParts.push(o);
+    if(!isPassName(name)) idx.solids.push(o);
+    if(!["Стекло","Стекло — матовая полоса","Навес — стекло","Растения"].includes(matKey(name))) idx.floorsAll.push(o);
+    if(bb.min.y>2.12 && !/^Сала/.test(o.name) && matKey(name)!=="Море" && mine) idx.roofParts.push(o);
   });
   return idx;
 }
@@ -164,8 +176,16 @@ function rescueWalker(){
   const best=hits.reduce((a,b)=>Math.abs(b.point.y-feet)<Math.abs(a.point.y-feet)?b:a);
   if(Math.abs(best.point.y-feet)>0.02) walk.pos.y=best.point.y+EYE;
 }
+/* the old villa-only model keeps its fog and zoom limit; the hotel is much bigger, and its main building (60-100 m from the villa) must not sit in the fog */
+function applyHouseEnv(hotel){
+  scene.fog.near=hotel?150:60; scene.fog.far=hotel?380:220;
+  orbit.maxDistance=hotel?200:70;
+}
 function installHouse(gltf,v,isUpdate){
   const old=house, idx=indexHouse(gltf.scene); shownV=v;
+  applyHouseEnv(idx.hotel);
+  /* the house never moves: its matrices are computed once, not on every frame for each of the thousands of nodes of a hotel (a phone feels it) */
+  gltf.scene.updateMatrixWorld(true); gltf.scene.traverse(o=>{ o.matrixAutoUpdate=false; });
   house=gltf.scene; scene.add(house);
   materials.clear(); for(const[k,m]of idx.materials) materials.set(k,m);
   for(const [arr,src] of [[meshes,idx.meshes],[solids,idx.solids],[floorsAll,idx.floorsAll],[roofParts,idx.roofParts]]){ arr.length=0; arr.push(...src); }
@@ -280,13 +300,13 @@ function isVisible(o){ while(o){ if(!o.visible) return false; o=o.parent; } retu
 function itemIdOf(o){ while(o){ if(o.userData.itemId) return o.userData.itemId; o=o.parent; } return null; }
 function floorHitAt(nx,ny){   // the house floor under a screen point (ndc), or null
   ndc.set(nx,ny); ray.setFromCamera(ndc,camera); ray.far=200;
-  const hits=ray.intersectObjects(house?[house]:[],true).filter(h=>isVisible(h.object)&&h.face&&h.face.normal.y>0.6&&!PASS.has(h.object.userData.matName)||(h.object.userData.matName==="Газон"));
+  const hits=ray.intersectObjects(house?[house]:[],true).filter(h=>isVisible(h.object)&&h.face&&h.face.normal.y>0.6&&!isPassName(h.object.userData.matName)||isLawn(h.object.userData.matName));
   return hits[0]?hits[0].point.clone():null;
 }
 function floorPoint(useCenter){
   if(useCenter) ndc.set(0,0);
   ray.setFromCamera(ndc,camera); ray.far=200;
-  const hits=ray.intersectObjects(house?[house]:[],true).filter(h=>isVisible(h.object)&&h.face&&h.face.normal.y>0.6&&!PASS.has(h.object.userData.matName)||(h.object.userData.matName==="Газон"));
+  const hits=ray.intersectObjects(house?[house]:[],true).filter(h=>isVisible(h.object)&&h.face&&h.face.normal.y>0.6&&!isPassName(h.object.userData.matName)||isLawn(h.object.userData.matName));
   if(hits[0]) return hits[0].point;
   const p=new THREE.Vector3(); return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0),p)?p:null;
 }
@@ -2007,6 +2027,7 @@ window.__villaFolder=()=>libFolder;
 window.__villaModelTris=async id=>{ const w=await modelCache.get(id); let t=0; w.traverse(o=>{ if(o.isMesh){ const g=o.geometry; t+=(g.index?g.index.count:g.attributes.position.count)/3; } }); return t; };
 window.__villaAddList=()=>addList().map(x=>x.doc.type);
 window.__villaBuiltinLoaded=()=>!!LIB;
+window.__villaMeshes=()=>meshes.map(o=>({name:o.name,mat:o.userData.matName,visible:isVisible(o),cast:o.castShadow,solid:solids.includes(o)}));   // test hook (read only): what the house is made of and what the roof button hides
 window.__villaWalkAim=(x,z,yaw,pitch)=>{ walk.pos.set(x,walk.pos.y,z); walk.yaw=yaw; walk.pitch=pitch==null?-0.1:pitch; };
 window.__villaCrosshairClick=()=>clickSelect(true);   // what a click does while the pointer is locked in Walk
 window.__villaPick=(x,y)=>{ const r=renderer.domElement.getBoundingClientRect(); ndc.set((x-r.left)/r.width*2-1,-((y-r.top)/r.height)*2+1); const h=pickAt(false); return h?{name:h.object.name,mat:h.object.userData.matName||null,item:itemIdOf(h.object),dist:h.distance}:null; };
@@ -2023,7 +2044,7 @@ xf=Xform.create({
   setMode,select,selectItems,syncItem,pushUndo,toast,sendOk,rid,updateHint,refreshHl,
   renderCtx:soft=>renderCtx(soft),sendPresence:force=>sendPresence(force),
   commitMany:list=>Sync.commitItems(list),removeMany,
-  floorHit:floorHitAt,isVisible,isPass:o=>PASS.has(o.userData.matName),
+  floorHit:floorHitAt,isVisible,isPass:o=>isPassName(o.userData.matName),
   movePlacing:liftPlacing,
   walkState:()=>({pos:walk.pos.clone(),yaw:walk.yaw,pitch:walk.pitch}),
   restoreWalk:r=>{ walk.pos.copy(r.pos); walk.yaw=r.yaw; walk.pitch=r.pitch; },

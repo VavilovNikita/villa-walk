@@ -1,0 +1,40 @@
+{
+  "villaPrefix": "Вилла_09_",
+  "transform": {
+    "rotateYDeg": -90,
+    "translate": [
+      -19.7,
+      0,
+      -87.8
+    ],
+    "scale": 1
+  },
+  "plot": {
+    "x": [
+      -1.1,
+      10.45
+    ],
+    "z": [
+      -9.99,
+      10
+    ]
+  },
+  "groundCut": [
+    "Участок_газон",
+    "Окрестности"
+  ],
+  "renamePrefix": "Отель — ",
+  "tolerance": {
+    "meanM": 0.005,
+    "maxM": 0.03
+  },
+  "fit": {
+    "meshes": 89,
+    "vertices": 4080,
+    "mean": 0.00000191,
+    "max": 0.000004652,
+    "floorMean": 0,
+    "floorMax": 0,
+    "measuredOn": "hotel_site_v1.glb"
+  }
+}
