@@ -297,6 +297,7 @@ body.dragging{cursor:grabbing;user-select:none;-webkit-user-select:none}
   #top h1{display:none}
   #top>*{flex:none}
   #top button{padding-left:10px;padding-right:10px;white-space:nowrap}
+  #bGhost{min-height:44px}
   #people{top:calc(62px + env(safe-area-inset-top,0px));left:12px;right:auto;max-width:calc(100vw - 24px)}
   #hint{font-size:12px}
   #banner{top:calc(110px + env(safe-area-inset-top,0px))}
@@ -390,6 +391,7 @@ body.variant-view #videoPanel{top:calc(90px + env(safe-area-inset-top,0px))}
     <button id="mWalk" aria-pressed="false">Прогулка</button>
   </div>
   <button id="bRoof" aria-pressed="false" title="Показать или скрыть крышу и потолки">Крыша</button>
+  <button id="bGhost" aria-pressed="true" hidden title="Проходить сквозь стены, ограды и калитку (клавиша N). Пол остаётся">Сквозь стены</button>
   <button id="bTop" class="ghost" title="Вид сверху">Сверху</button>
   <button id="bLib" class="ghost" aria-expanded="true">Мебель</button>
   <button id="bPresets" class="ghost" title="Варианты расстановки мебели: сохранить и сравнить">Варианты</button>

@@ -226,6 +226,11 @@ orbit.target.set(4.65,0,0.5); camera.position.set(4.65,15,18);
 
 const walk={yaw:0,pitch:0,pos:new THREE.Vector3(7.0,1.6,2.6),keys:{},vy:0,joy:{x:0,y:0}};
 const EYE=1.6, STEP=0.45;
+/* "Сквозь стены" (key N, button in the top bar, on by default): walls, fences and the gate do not stop the walker, the floor still does. Kept in this browser only,
+   nothing is written to the database or sent to the others. With no floor within reach under the feet the walker keeps its height instead of dropping to 0. */
+const GHOST_KEY="villa.ghost";
+let ghost=true; try{ ghost=localStorage.getItem(GHOST_KEY)!=="0"; }catch{}
+function setGhost(v){ ghost=!!v; try{ localStorage.setItem(GHOST_KEY,ghost?"1":"0"); }catch{} $("bGhost").setAttribute("aria-pressed",ghost); toast(ghost?"Сквозь стены: включено":"Сквозь стены: выключено, стены держат"); }
 const ray=new THREE.Raycaster();
 function floorAt(x,feet,z){
   ray.set(new THREE.Vector3(x,feet+STEP+0.05,z),new THREE.Vector3(0,-1,0)); ray.far=STEP+3;
@@ -241,7 +246,7 @@ function blocked(from,dir,dist){
 function setMode(m,initial){
   mode=m; $("mOrbit").setAttribute("aria-pressed",m==="orbit"); $("mWalk").setAttribute("aria-pressed",m==="walk");
   xf&&xf.modeChanged();
-  orbit.enabled=(m==="orbit");
+  orbit.enabled=(m==="orbit"); $("bGhost").hidden=m!=="walk"; $("bGhost").setAttribute("aria-pressed",ghost);
   if(m==="walk"){
     setRoof(true,true);
     $("cross").hidden=isTouch; $("joy").hidden=!isTouch;
@@ -259,10 +264,12 @@ $("bTop").onclick=()=>{ setMode("orbit"); orbit.target.set(4.65,0,-0.5); camera.
 function setRoof(v,auto){ roofShown=v; $("bRoof").setAttribute("aria-pressed",v); applyRoof(); }
 function applyRoof(){ for(const o of roofParts) o.visible=roofShown; }
 $("bRoof").onclick=()=>setRoof(!roofShown);
+$("bGhost").onclick=()=>setGhost(!ghost);
 
 addEventListener("keydown",e=>{
   if(e.target.closest&&e.target.closest("input,select,textarea")) return;
   if($("presetsDlg")) return;   // the variants window is open: its buttons are not the scene's shortcuts
+  if(e.code==="KeyN"&&mode==="walk"&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.repeat){ setGhost(!ghost); return; }
   walk.keys[e.code]=true;
   if((e.ctrlKey||e.metaKey)&&e.code==="KeyZ"){ e.preventDefault(); doUndo(); return; }
   if(e.ctrlKey||e.metaKey||e.altKey||e.repeat) return;
@@ -394,10 +401,10 @@ function tick(){
       const fw=new THREE.Vector3(-Math.sin(walk.yaw),0,-Math.cos(walk.yaw)), rt=new THREE.Vector3(Math.cos(walk.yaw),0,-Math.sin(walk.yaw));
       const mv=fw.multiplyScalar(f*sp).add(rt.multiplyScalar(s*sp));
       for(const axis of ["x","z"]){ const v=new THREE.Vector3(); v[axis]=mv[axis]; const d=Math.abs(v[axis]); if(d<1e-6) continue;
-        if(!blocked(walk.pos,v.clone().normalize(),d)) walk.pos[axis]+=v[axis]; }
+        if(ghost||!blocked(walk.pos,v.clone().normalize(),d)) walk.pos[axis]+=v[axis]; }
     }
     const fl=floorAt(walk.pos.x,walk.pos.y-EYE,walk.pos.z);
-    const target=(fl===null?0:fl)+EYE; walk.pos.y+= (target-walk.pos.y)*Math.min(1,dt*12);
+    const target=fl===null?(ghost?walk.pos.y:EYE):fl+EYE; walk.pos.y+= (target-walk.pos.y)*Math.min(1,dt*12);
     camera.position.copy(walk.pos);
     camera.rotation.set(walk.pitch,walk.yaw,0,"YXZ");
     if(placing && (isTouch||document.pointerLockElement)) movePlacing(true);
