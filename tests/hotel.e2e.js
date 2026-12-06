@@ -154,6 +154,15 @@ const HOTEL = [
     const hit2 = await page.evaluate(([x, y]) => window.__villaPick(x, y), await page.evaluate(() => window.__villaScreen(22.3, 3.4, -4.2)));
     assert(hit2 && hit2.name === "Сосед_пол2", "the click lands on the second floor: " + JSON.stringify(hit2));
     step("«2 этаж» hides only the roof");
+    /* the orbit camera comes close: from the top view to under a metre of the first-floor floor (the old limit left it tens of metres away) */
+    await view("f1"); await page.evaluate(() => document.getElementById("bTop").click()); await sleep(300);
+    await page.evaluate(() => window.__villaView([22.3, 30, -4.2], [22.3, 0, -4.8])); await page.mouse.move(640, 400);
+    for (let i = 0; i < 45; i++) { await page.mouse.wheel(0, -250); await sleep(40); }
+    const near = await page.evaluate(() => window.__villaOrbit());
+    assert(near.dist < 1, "the camera is within a metre of its centre: " + near.dist.toFixed(2));
+    assert(near.pos[1] - await page.evaluate(([x, z]) => window.__villaGround(x, z), [near.pos[0], near.pos[2]]) < 1, "…and within a metre of the floor");
+    step("the orbit camera comes closer than 1 m to the floor");
+    await view("f2");
     await page.click("#mWalk"); await sleep(300); v = await vis();
     assert(v["Крыша_нижний_скат"] && v["Сосед_этаж2_стена"] && v["Сосед_крыша"] && await itemVis(FURN.f2), "walk mode shows everything");
     const casters = Object.fromEntries((await page.evaluate(() => window.__villaMeshes())).map(m => [m.name, m.cast]));

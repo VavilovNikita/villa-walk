@@ -204,8 +204,8 @@ L.build = (root, o) => {
   for (const b of buildings) {
     for (const i of b.members) {
       const bb = i.bb, cross = b.planes.some(p => crosses(bb, p));
-      /* our own detailed villa has had its roof rule since the first version (everything above 2.12 m except the sala): ceilings, fans and window heads go with the roof, as before */
-      if (b.n === 1 && b.key === "villa") { lv.set(i.m, { b: b.id, l: bb.min.y > 2.12 && !/^Сала/.test(i.m.name) ? 1 : 0 }); continue; }
+      /* our own detailed villa has had its roof rule since the first version (everything above 2.12 m, the sala's pyramid roof too): ceilings, fans and window heads go with the roof, as before */
+      if (b.n === 1 && b.key === "villa") { lv.set(i.m, { b: b.id, l: bb.min.y > 2.12 ? 1 : 0 }); continue; }
       if (b.n === 1) { lv.set(i.m, { b: b.id, l: isRoofMesh(bb, b.y0) ? 1 : 0 }); continue; }
       if (!cross) { lv.set(i.m, { b: b.id, l: levelOfMesh(bb, b.planes) }); continue; }
       const toRoot = new THREE.Matrix4().multiplyMatrices(inv, i.m.matrixWorld);

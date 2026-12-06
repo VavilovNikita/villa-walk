@@ -93,7 +93,7 @@ function create(h) {
 
   /* ---------------- playing a route on the screen / into a file ---------------- */
   function saveView() { return { pos: h.camera.position.clone(), quat: h.camera.quaternion.clone(), fov: h.camera.fov, aspect: h.camera.aspect, tgt: h.orbit.target.clone(), roof: h.getRoof(), orbitOn: h.orbit.enabled }; }
-  function restoreView(v) { h.camera.position.copy(v.pos); h.camera.quaternion.copy(v.quat); h.camera.fov = v.fov; h.camera.aspect = v.aspect; h.camera.updateProjectionMatrix(); h.orbit.target.copy(v.tgt); h.orbit.enabled = v.orbitOn; h.setRoof(v.roof); }
+  function restoreView(v) { h.camera.position.copy(v.pos); h.camera.quaternion.copy(v.quat); h.camera.fov = v.fov; h.camera.aspect = v.aspect; h.camera.updateProjectionMatrix(); h.orbit.target.copy(v.tgt); if (h.orbit.jumped) h.orbit.jumped(); h.orbit.enabled = v.orbitOn; h.setRoof(v.roof); }
   function pose(tr, time, roofMode) {
     const s = tr.at(time);
     h.camera.position.copy(s.p); h.camera.up.set(0, 1, 0); h.camera.lookAt(s.t);

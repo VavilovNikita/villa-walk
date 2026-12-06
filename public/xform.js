@@ -29,6 +29,10 @@ const KEYS = [
   ["Ctrl+A · Alt+A", "выделить все · снять выделение"],
   ["X · Delete", "удалить выделенное"],
   ["Ctrl+Z", "отменить (одна операция — один шаг)"],
+  ["Обзор: камера", ""],
+  ["Колесо", "приблизить к курсору (вплотную камера едет вперёд и берёт центр с собой)"],
+  ["ПКМ · двойной клик", "сдвинуть по земле · поставить центр вращения на стену, пол или предмет (метка на секунду; стоит, пока не сдвинете)"],
+  ["Телефон", "двойной тап или кнопка «Центр», затем тап по сцене"],
   ["Прогулка", ""],
   ["G · R", "взять в руки · повернуть на 90°"],
   ["Гизмо", "у выбранного предмета те же ручки, что в «Обзоре» (кнопки в панели предмета). Мышь свободна (Esc) или телефон — тяните ручку"],
@@ -388,7 +392,7 @@ function create(api) {
     const b = worldBox(list), c = b.getCenter(new T.Vector3()), sz = b.getSize(new T.Vector3());
     const dir = camera.position.clone().sub(c); dir.y = Math.max(dir.y, 0.35 * dir.length()); if (dir.lengthSq() < 1e-6) dir.set(1, 1, 1); dir.normalize();
     const dist = Math.max(2.6, sz.length() * 1.8);
-    camera.position.copy(c).addScaledVector(dir, dist); orbit.target.copy(c); orbit.update();
+    camera.position.copy(c).addScaledVector(dir, dist); orbit.target.copy(c); orbit.update(); if (orbit.jumped) orbit.jumped();
   }
   function tab() {
     if (!api.canWrite()) return;

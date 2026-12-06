@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node tests/house.e2e.js && node tests/thumbs.e2e.js && node tests/tex.e2e.js && node tests/bigmodel.e2e.js && node tests/xform.e2e.js && node tests/sandbox.e2e.js && node tests/bulk.e2e.js && node tests/compress.e2e.js && node tests/select.e2e.js && node tests/pick.e2e.js && node tests/scale.e2e.js && node tests/walkgizmo.e2e.js && node tests/modelnum.e2e.js && node tests/catalog.e2e.js && node tests/presets.e2e.js && node tests/modelszip.e2e.js && node tests/video.e2e.js && node tests/hotel.e2e.js && node tests/ghost.e2e.js",
+    "test": "node tests/house.e2e.js && node tests/thumbs.e2e.js && node tests/tex.e2e.js && node tests/bigmodel.e2e.js && node tests/xform.e2e.js && node tests/sandbox.e2e.js && node tests/bulk.e2e.js && node tests/compress.e2e.js && node tests/select.e2e.js && node tests/pick.e2e.js && node tests/scale.e2e.js && node tests/walkgizmo.e2e.js && node tests/modelnum.e2e.js && node tests/catalog.e2e.js && node tests/presets.e2e.js && node tests/modelszip.e2e.js && node tests/video.e2e.js && node tests/hotel.e2e.js && node tests/ghost.e2e.js && node tests/handoff.e2e.js && node tests/orbit.e2e.js",
     "house:reload": "node scripts/house-reload.js",
     "dev": "node --watch --env-file=.env.local server/index.js"
   },

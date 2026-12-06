@@ -230,9 +230,29 @@ function onHouseVersion(v,isUpdate){ if(canWrite&&!$("houseHist").hidden&&Number
 })();
 
 /* ---------------- controls ---------------- */
+/* Orbit centre (mode "Обзор"). The centre of rotation always lies on the ground/floor under it: panning is horizontal (screenSpacePanning off - the default of r128 lifted the
+   centre into the air, and the 2 m minimum distance then stopped the camera far from anything), and after a pan or a zoom the centre is put back on the surface below it.
+   The wheel zooms towards the cursor (the point under it stays under it); close to the centre the camera keeps moving forward and takes the centre with it. A double click / double tap
+   or the "Центр" button puts the centre on any visible point (a wall, an item) and it stays there until the view is panned. Our own wheel handler is registered BEFORE the
+   OrbitControls one, so stopImmediatePropagation keeps theirs from zooming too; two-finger pinch is still theirs (min distance 0.5 m). */
+const DMIN=0.5;
+let centerManual=false, snapY=null, centerTween=null, centerArm=false, markUntil=0, orbitDragging=false;
+const lastT=new THREE.Vector3();
+renderer.domElement.addEventListener("wheel",e=>{
+  if(mode!=="orbit"||!orbit.enabled||e.ctrlKey&&false) return;
+  if(tool==="tex"&&e.shiftKey) return;                                  // the texture scale has the wheel (handler below)
+  e.preventDefault(); e.stopImmediatePropagation();
+  const dy=Math.max(-300,Math.min(300,(e.deltaMode===1?e.deltaY*33:e.deltaY)||0)); if(!dy) return;
+  zoomBy(Math.exp(dy*0.0012),e);
+},{passive:false});
 const orbit=new THREE.OrbitControls(camera,renderer.domElement);
-orbit.enableDamping=true; orbit.maxPolarAngle=Math.PI*0.495; orbit.minDistance=2; orbit.maxDistance=70;
-orbit.target.set(4.65,0,0.5); camera.position.set(4.65,15,18);
+orbit.enableDamping=true; orbit.maxPolarAngle=Math.PI*0.495; orbit.minDistance=DMIN; orbit.maxDistance=70; orbit.screenSpacePanning=false; orbit.zoomSpeed=1.6;
+orbit.target.set(4.65,0,0.5); camera.position.set(4.65,15,18); lastT.copy(orbit.target);
+orbit.addEventListener("start",()=>{ orbitDragging=true; });
+orbit.addEventListener("end",()=>{ orbitDragging=false; markUntil=performance.now()+900; });
+/* a place that sets the target itself (a route point, Tab, the video, another person's view) tells us, so the centre is not "corrected" */
+const flushOrbit=()=>{ const d=orbit.enableDamping; orbit.enableDamping=false; orbit.update(); orbit.enableDamping=d; };   // the pan/rotation inertia still in flight would move a target we have just set
+orbit.jumped=()=>{ flushOrbit(); lastT.copy(orbit.target); centerManual=true; snapY=null; centerTween=null; };
 
 const walk={yaw:0,pitch:0,pos:new THREE.Vector3(7.0,1.6,2.6),keys:{},vy:0,joy:{x:0,y:0}};
 const EYE=1.6, STEP=0.45;
@@ -246,6 +266,56 @@ function floorAt(x,feet,z){
   ray.set(new THREE.Vector3(x,feet+STEP+0.05,z),new THREE.Vector3(0,-1,0)); ray.far=STEP+3;
   const h=ray.intersectObjects(floorsAll,false)[0]; return h?h.point.y:null;
 }
+/* the floor / ground under (x,z): the highest visible upward surface of the walk's floor list (hidden floors do not count), else y = 0 */
+function groundAt(x,z){
+  ray.set(new THREE.Vector3(x,400,z),new THREE.Vector3(0,-1,0)); ray.far=800;
+  const hs=ray.intersectObjects(floorsAll,false).filter(h=>h.face&&h.face.normal.y>0.5&&isVisible(h.object));
+  return hs.length?hs[0].point.y:0;
+}
+const centerMark=new THREE.Mesh(new THREE.SphereGeometry(1,16,12),new THREE.MeshBasicMaterial({color:0xff7a1a,transparent:true,opacity:0.85,depthTest:false,depthWrite:false}));
+centerMark.renderOrder=999; centerMark.visible=false; centerMark.userData.noPick=true; scene.add(centerMark);
+/* zoom by factor f (<1 closer) towards the point under the cursor (or about a manually placed centre) */
+function zoomBy(f,e){
+  const cam=camera.position, T=orbit.target, d=cam.distanceTo(T);
+  setNdc(e); ray.setFromCamera(ndc,camera); ray.far=400;
+  let P;
+  if(centerManual) P=T.clone();
+  else { const h=pickAt(false); P=h?h.point.clone():(ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),-T.y),new THREE.Vector3())||cam.clone().addScaledVector(ray.ray.direction,d)); }
+  const toP=P.clone().sub(cam);
+  if(f<1&&d*f<DMIN+1e-3){                                               // at the centre: go on forward, the centre goes along
+    const step=toP.clone().multiplyScalar(1-f); if(toP.length()<DMIN) step.set(0,0,0).addScaledVector(ray.ray.direction,d*(1-f));
+    cam.add(step); T.add(step); centerManual=false;
+  } else if(f>1&&d*f>orbit.maxDistance) { return; }
+  else {
+    const nc=P.clone().add(cam.clone().sub(P).multiplyScalar(f));
+    if(centerManual) cam.copy(nc); else { const nt=P.clone().add(T.clone().sub(P).multiplyScalar(f)); cam.copy(nc); T.copy(nt); }
+  }
+  if(!centerManual) snapY=groundAt(T.x,T.z);
+  markUntil=performance.now()+900; orbit.update();
+}
+/* put the centre on the point p (any visible surface) and turn the camera to it, the distance staying what it was */
+function setCenter(p){
+  flushOrbit();
+  const cam=camera.position, T=orbit.target, d=Math.max(DMIN,cam.distanceTo(T));
+  const dir=p.clone().sub(cam); if(dir.length()<1e-6) dir.set(0,-1,0.001); dir.normalize();
+  const to={cam:p.clone().addScaledVector(dir,-d),t:p.clone()};
+  centerTween={t0:performance.now(),dur:350,cam0:cam.clone(),t0v:T.clone(),to};
+  centerManual=true; snapY=null; markUntil=performance.now()+1400;
+}
+function centerFrame(){
+  const T=orbit.target, now=performance.now();
+  if(centerTween){
+    const k=Math.min(1,(now-centerTween.t0)/centerTween.dur), e=k*k*(3-2*k);
+    camera.position.lerpVectors(centerTween.cam0,centerTween.to.cam,e); T.lerpVectors(centerTween.t0v,centerTween.to.t,e); if(k>=1) centerTween=null;
+    orbit.update(); lastT.copy(T);
+  } else {
+    if(Math.abs(T.x-lastT.x)+Math.abs(T.z-lastT.z)>1e-5){ centerManual=false; snapY=groundAt(T.x,T.z); }
+    if(snapY!==null){ const dy=snapY-T.y; if(Math.abs(dy)<0.004){ T.y=snapY; snapY=null; } else T.y+=dy*0.4; }
+    lastT.copy(T);
+  }
+  const show=orbitDragging||now<markUntil||!!centerTween;
+  centerMark.visible=show; if(show){ centerMark.position.copy(T); centerMark.scale.setScalar(Math.max(0.03,camera.position.distanceTo(T)*0.012)); }
+}
 function blocked(from,dir,dist){
   for(const hgt of [0.55,1.25]){
     ray.set(new THREE.Vector3(from.x,from.y-EYE+hgt,from.z),dir); ray.far=dist+0.28;
@@ -256,7 +326,7 @@ function blocked(from,dir,dist){
 function setMode(m,initial){
   mode=m; $("mOrbit").setAttribute("aria-pressed",m==="orbit"); $("mWalk").setAttribute("aria-pressed",m==="walk");
   xf&&xf.modeChanged();
-  orbit.enabled=(m==="orbit"); $("bGhost").hidden=m!=="walk"; $("bGhost").setAttribute("aria-pressed",ghost);
+  orbit.enabled=(m==="orbit"); $("bCenter").hidden=m!=="orbit"; if(m!=="orbit") centerArm=false; $("bGhost").hidden=m!=="walk"; $("bGhost").setAttribute("aria-pressed",ghost);
   if(m==="walk"){
     if(!initial&&viewMode!=="all") savedView=viewMode; setView("all");
     $("cross").hidden=isTouch; $("joy").hidden=!isTouch;
@@ -279,7 +349,7 @@ $("bTop").onclick=()=>{
     const cx=(x0+x1)/2, cz=(z0+z1)/2, t=Math.tan(camera.fov*Math.PI/360), h=Math.min(orbit.maxDistance-5,1.08*Math.max((z1-z0)/2/t,(x1-x0)/2/t/Math.max(0.5,camera.aspect)));
     orbit.target.set(cx,0,cz); camera.position.set(cx,h,cz+0.01*h);
   } else { orbit.target.set(4.65,0,-0.5); camera.position.set(4.65,30,0.6); }
-  orbit.update();
+  orbit.update(); orbit.jumped(); centerManual=false;
 };
 /* what the top view shows: all | roofs | f1 | f2 (levels.js decides per building). Kept in this browser; the walk shows everything and leaving it returns to the chosen view */
 const VIEWS=["all","roofs","f1","f2"], VIEW_KEY="villa.view";
@@ -357,7 +427,7 @@ renderer.domElement.addEventListener("pointerdown",e=>{
   if(xf&&xf.gizmoPointer(e)) return;                 // a gizmo handle is under the pointer: the gizmo owns this press
   setNdc(e); ptr.down={x:e.clientX,y:e.clientY,t:performance.now(),id:e.pointerId};
   if(placing) return;
-  if(mode==="orbit" && canWrite && !tool && !(e.pointerType==="touch"&&!e.isPrimary)){
+  if(mode==="orbit" && canWrite && !tool && !centerArm && !(e.pointerType==="touch"&&!e.isPrimary)){
     const h=pickAt(false); const iid=h&&itemIdOf(h.object);
     if(iid){
       if(e.shiftKey&&e.pointerType==="mouse"){ ptr.down=null; toggleSelect(iid); return; }
@@ -389,9 +459,21 @@ renderer.domElement.addEventListener("pointerup",e=>{
   if(placing){ if(!moved||locked){ setNdc(e); movePlacing(locked); dropPlacing(); } return; }
   if(moved) return;
   if(mode==="walk" && !isTouch && !locked){ renderer.domElement.requestPointerLock?.(); return; }
+  if(mode==="orbit"&&centerArm){ setCenterArm(false); setNdc(e); const h=pickAt(false); if(h) setCenter(h.point); return; }
+  if(mode==="orbit"&&e.pointerType==="touch"&&!tool){                      // a double tap puts the centre (a touch screen sends no dblclick here)
+    const now=performance.now(), lt=ptr.lastTap; ptr.lastTap={t:now,x:e.clientX,y:e.clientY};
+    if(lt&&now-lt.t<350&&Math.hypot(e.clientX-lt.x,e.clientY-lt.y)<30){ ptr.lastTap=null; setNdc(e); const h=pickAt(false); if(h) setCenter(h.point); return; }
+  }
   if(tool){ if(!locked) setNdc(e); useTool(); return; }
   setNdc(e); clickSelect(locked);
 });
+/* a double click (mouse) puts the orbit centre on the visible point under it; the single clicks before it have already selected / dragged as usual */
+renderer.domElement.addEventListener("dblclick",e=>{
+  if(mode!=="orbit"||placing||tool||(xf&&(xf.dragging()||xf.busy()))||e.pointerType==="touch") return;
+  setNdc(e); const h=pickAt(false); if(h) setCenter(h.point);
+});
+function setCenterArm(v){ centerArm=!!v; const b=$("bCenter"); b.setAttribute("aria-pressed",centerArm); if(centerArm) toast("Нажмите на сцену: туда встанет центр вращения"); updateHint(); }
+$("bCenter").onclick=()=>setCenterArm(!centerArm);
 /* a plain click (orbit) or the crosshair (walk, pointer locked) picks an item or a surface */
 function clickSelect(locked){
   const h=pickAt(locked);
@@ -445,8 +527,9 @@ function tick(){
     if(placing && (isTouch||document.pointerLockElement)) movePlacing(true);
     if(len>0.05) sendPresence();
   } else {
-    orbit.update();
+    orbit.update(); centerFrame();
   }
+  if(mode!=="orbit") centerMark.visible=false;
   if(mode==="orbit" && orbitMoved()) sendPresence();
   renderPeers();
   xf&&xf.frame();
@@ -468,7 +551,8 @@ function updateHint(){
     if(document.pointerLockElement){ add("идти","WASD"); add("бегом","Shift"); add(tool?"применить — клик":"клик — выбрать"); if(!tool&&canWrite&&selected?.kind==="item") add("гизмо: прицел на ручку, клик и мышь"); add("освободить мышь","Esc"); }
     else { add("Кликните по сцене, чтобы начать прогулку"); if(canWrite&&selected?.kind==="item"&&!tool) add("ручки гизмо можно тянуть мышью"); }
   } else {
-    add(isTouch?"Палец — вращать, два пальца — приблизить. Тап по стене или предмету — выбрать":"Мышь: вращать, колесо — приблизить, правая кнопка — сдвинуть. Клик по стене или предмету — выбрать. Предмет можно тащить мышью");
+    if(centerArm){ add("Нажмите на сцену — туда встанет центр вращения"); return; }
+    add(isTouch?"Палец — вращать, два пальца — приблизить, двойной тап (или «Центр») — центр вращения. Тап по стене или предмету — выбрать":"Мышь: вращать, колесо — приблизить (к курсору), правая кнопка — сдвинуть, двойной клик — центр вращения. Клик по стене или предмету — выбрать. Предмет можно тащить мышью");
     if(canWrite&&!isTouch){ add("двигать · вращать · масштаб","G R S"); add("все клавиши","?"); }
   }
 }
@@ -1776,7 +1860,7 @@ function goTo(p){
   const pr=p.presence||{};
   if(pr.mode==="walk"&&Array.isArray(pr.p)){
     setMode("walk"); walk.yaw=+pr.yaw||0; walk.pos.set((+pr.p[0]||0)+Math.sin(walk.yaw)*1.2,(+pr.p[1]||1.6),(+pr.p[2]||0)+Math.cos(walk.yaw)*1.2);
-  } else if(Array.isArray(pr.t)){ setMode("orbit"); const d=camera.position.clone().sub(orbit.target); orbit.target.set(+pr.t[0]||0,+pr.t[1]||0,+pr.t[2]||0); camera.position.copy(orbit.target).add(d); }
+  } else if(Array.isArray(pr.t)){ setMode("orbit"); const d=camera.position.clone().sub(orbit.target); orbit.target.set(+pr.t[0]||0,+pr.t[1]||0,+pr.t[2]||0); camera.position.copy(orbit.target).add(d); orbit.jumped(); }
 }
 
 /* ---------------- name prompt ---------------- */
@@ -2136,13 +2220,15 @@ window.__villaMeshes=()=>meshes.map(o=>({name:o.name,mat:o.userData.matName,visi
 window.__villaLevels=()=>levelModel?{view:viewMode,buildings:levelModel.buildings.map(b=>({id:b.id,key:b.key,box:[b.box.x0,b.box.x1,b.box.z0,b.box.z1].map(v=>+v.toFixed(1)),y0:+b.y0.toFixed(2),floors:b.floors.map(v=>+v.toFixed(2)),planes:b.planes.map(v=>+v.toFixed(2)),n:b.n,top:b.top==null?null:+b.top.toFixed(2)})),meshes:levelModel.list.map(([o,lv])=>({name:o.name,b:lv.b,l:lv.l,visible:isVisible(o)})),sliced:levelModel.pieces.length,log:Levels.log}:null;   // test hook (read only): buildings, their floors and the level of every mesh
 window.__villaWalkAim=(x,z,yaw,pitch)=>{ walk.pos.set(x,walk.pos.y,z); walk.yaw=yaw; walk.pitch=pitch==null?-0.1:pitch; };
 window.__villaCrosshairClick=()=>clickSelect(true);   // what a click does while the pointer is locked in Walk
-window.__villaPick=(x,y)=>{ const r=renderer.domElement.getBoundingClientRect(); ndc.set((x-r.left)/r.width*2-1,-((y-r.top)/r.height)*2+1); const h=pickAt(false); return h?{name:h.object.name,mat:h.object.userData.matName||null,item:itemIdOf(h.object),dist:h.distance}:null; };
+window.__villaPick=(x,y)=>{ const r=renderer.domElement.getBoundingClientRect(); ndc.set((x-r.left)/r.width*2-1,-((y-r.top)/r.height)*2+1); const h=pickAt(false); return h?{name:h.object.name,mat:h.object.userData.matName||null,item:itemIdOf(h.object),dist:h.distance,p:h.point.toArray()}:null; };
+window.__villaGround=(x,z)=>groundAt(x,z);
 window.__villaCam=()=>({pos:camera.position.toArray(),fov:camera.fov,yaw:walk.yaw,pitch:walk.pitch,locked:!!document.pointerLockElement});
 window.__villaGizmo=()=>xf.debug();
 window.__villaGizmoAt=(x,y)=>xf.axisAt(x,y);
 window.__villaSelectItems=ids=>selectItems(ids);
 window.__villaScreen=(x,y,z)=>{ const v=new THREE.Vector3(x,y,z).project(camera); const r=renderer.domElement.getBoundingClientRect(); return [r.left+(v.x+1)/2*r.width,r.top+(1-v.y)/2*r.height]; };
-window.__villaView=(pos,target)=>{ if(mode!=="orbit") return; camera.position.set(...pos); orbit.target.set(...target); orbit.update(); };
+window.__villaOrbit=()=>({target:orbit.target.toArray(),dist:camera.position.distanceTo(orbit.target),pos:camera.position.toArray(),min:orbit.minDistance,max:orbit.maxDistance,manual:typeof centerManual!=="undefined"?centerManual:null,pan:orbit.screenSpacePanning});
+window.__villaView=(pos,target)=>{ if(mode!=="orbit") return; camera.position.set(...pos); orbit.target.set(...target); orbit.update(); orbit.jumped(); };
 window.__villaSelect=(name,i)=>{ const mesh=meshes.find(o=>o.userData.matName===name&&(i==null||o.name===i)); if(mesh) select({kind:"mat",name,mesh}); return !!mesh; };
 xf=Xform.create({
   scene,camera,renderer,orbit,items,selIds,el,
@@ -2173,7 +2259,7 @@ vid=Video.create({
   },
   goTo:pt=>{
     if(mode==="walk"){ walk.pos.set(pt.p[0],pt.p[1],pt.p[2]); const d=new THREE.Vector3(pt.t[0]-pt.p[0],pt.t[1]-pt.p[1],pt.t[2]-pt.p[2]); walk.yaw=Math.atan2(-d.x,-d.z); walk.pitch=Math.max(-1.45,Math.min(1.45,Math.asin(d.y/(d.length()||1)))); }
-    else { camera.position.set(pt.p[0],pt.p[1],pt.p[2]); orbit.target.set(pt.t[0],pt.t[1],pt.t[2]); orbit.update(); }
+    else { camera.position.set(pt.p[0],pt.p[1],pt.p[2]); orbit.target.set(pt.t[0],pt.t[1],pt.t[2]); orbit.update(); orbit.jumped(); }
     setRoof(!!pt.roof);   // a point remembers only whether the roof shows (roof: false = the roofs hidden); old routes read as before
   },
 });
