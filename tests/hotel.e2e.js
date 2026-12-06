@@ -41,9 +41,9 @@ const toHotel = p => ({ ...p, t: [p.t[2] + 87.8, p.t[1], -p.t[0] - 19.7], s: [p.
 const HOTEL = [
   { name: "Вилла_09_корень", root: true },
   ...VILLA.map(p => ({ ...toHotel(p), name: "Вилла_09_" + p.name, parent: "Вилла_09_корень" })),
-  /* a two-storey neighbour: floors at 0 and 3.4, walls 0..3.4 and 3.4..6.7, a roof at 7.1..7.7 */
+  /* a two-storey neighbour: floors (tops of the slabs) at 0 and 3.4, walls 0..3.4 and 3.4..6.7, a roof at 7.1..7.7 */
   { name: "Сосед_пол1", mat: "Гостиная — пол", t: [83, -0.05, -42], s: [6, 0.1, 3] },
-  { name: "Сосед_пол2", mat: "Гостиная — пол", t: [83, 3.35, -42], s: [6, 0.1, 3] },
+  { name: "Сосед_пол2", mat: "Гостиная — пол", t: [83, 3.25, -42], s: [6, 0.3, 3] },   // the slab between the storeys: 0.3 m thick, its top is the second floor
   { name: "Сосед_этаж1_стена", mat: "Фасад — стены", t: [83, 1.7, -43.5], s: [6, 3.4, 0.2] },
   { name: "Сосед_этаж2_стена", mat: "Фасад — стены", t: [83, 5.05, -43.5], s: [6, 3.3, 0.2] },
   { name: "Сосед_крыша", mat: "Крыша — черепица", t: [83, 7.4, -42], s: [7, 0.6, 4] },
@@ -107,7 +107,7 @@ const HOTEL = [
     step("a repaint of «Фасад — стены» changes the villa only");
 
     /* the top-view switch: roofs of every building, then a floor at a time, per building */
-    const vis = async () => Object.fromEntries((await page.evaluate(() => window.__villaMeshes())).map(m => [m.name, m.visible]));
+    const vis = async () => { const o = {}; for (const m of await page.evaluate(() => window.__villaMeshes())) o[m.name] = o[m.name] || m.visible; return o; };   // a cut mesh is several pieces: shown if any piece is
     const view = async w => { await page.evaluate(x => { const el = document.getElementById("selView"); el.value = x; el.dispatchEvent(new Event("change")); }, w); await sleep(300); };
     const itemVis = async id => (await page.evaluate(i => window.__villaItem(i), id)).visible;
     const FURN = { f1: "bbbbbb01", f2: "bbbbbb02" };
@@ -125,7 +125,13 @@ const HOTEL = [
     assert(v["Сосед_этаж2_стена"] && v["Сосед_пол2"] && v["Задняя_стена_гостиная_0"], "walls and floors stay");
     assert(await itemVis(FURN.f2) && await itemVis(FURN.f1), "furniture stays");
     step("«Крыши» hides the roofs of both buildings");
+    /* what is visible and where: the opaque things of the neighbour above the cut (floor + 1.3 m) of the shown storey must be gone */
+    const above = async limit => (await page.evaluate(() => { const t = window.__villaTex().meshes, m = window.__villaMeshes(); return t.map((x, i) => ({ n: x.name, lo: x.box[0][1], hi: x.box[1][1], vis: m[i].visible, x0: x.box[0][0], x1: x.box[1][0] })); }))
+      .filter(x => x.vis && /^Сосед/.test(x.n) && x.hi > limit + 0.01 && x.lo >= limit - 0.01).map(x => x.n);
+    const top = async x => page.evaluate(([x, y]) => window.__villaPick(x, y), await page.evaluate(([a, b, c]) => window.__villaScreen(a, b, c), x));
     await view("f1"); v = await vis();
+    assert.deepStrictEqual(await above(1.3), [], "nothing of the neighbour stands over the cut of the first storey");
+    for (const z of [-6, -5.4, -3.8]) { const h = await top([23, 0, z]); assert(h && h.name === "Сосед_пол1", "a ray from above lands on the first-floor floor (z " + z + "): " + JSON.stringify(h)); }
     assert.strictEqual(v["Сосед_этаж2_стена"], false, "second floor walls hidden");
     assert.strictEqual(v["Сосед_пол2"], false, "second floor slab hidden");
     assert(v["Сосед_этаж1_стена"] && v["Сосед_пол1"], "first floor stays");
@@ -139,6 +145,9 @@ const HOTEL = [
     assert(hit && hit.name === "Сосед_пол1", "the click lands on the first-floor floor: " + JSON.stringify(hit));
     step("a click through the hidden floors hits the first-floor floor");
     await view("f2"); v = await vis();
+    assert.deepStrictEqual(await above(3.4 + 1.3), [], "nothing of the neighbour stands over the cut of the second storey");
+    for (const z of [-6, -5.4, -3.8]) { const h = await top([23, 3.4, z]); assert(h && h.name === "Сосед_пол2", "a ray from above lands on the second-floor floor (z " + z + "): " + JSON.stringify(h)); }
+    assert(Object.entries(v).some(([k, on]) => on && /Сосед_этаж2_стена/.test(k)), "the walls of the second storey stand to the cut");
     assert(v["Сосед_этаж2_стена"] && v["Сосед_пол2"] && v["Сосед_этаж1_стена"], "both floors shown");
     assert.strictEqual(v["Сосед_крыша"], false, "only the roof is hidden");
     assert(await itemVis(FURN.f2), "second-floor furniture shown");

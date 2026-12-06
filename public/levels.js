@@ -9,14 +9,15 @@
       (so a flat roof, a ceiling under a pitched roof and a terrace edge are not floors).
    3. The top of the walls of the top floor: the height where the most vertical wall area ends (wall faces stop at the wall top; a pitched roof, a fascia and a chimney do not
       compete with the walls of a floor). Everything from there up is the roof.
-   4. Cut heights per building: just under each higher floor's slab (so the slab leaves with the floor above) and the wall top. A mesh that crosses one is cut into pieces
-      along it (a merged "all facade walls" mesh of a main building), a mesh that does not belongs to one level. Level 1 = the lowest floor, 2 = the floor above it …,
-      last = roof.
-   Hiding: "roofs" hides the roof level of every building, "f1" everything above the first floor, "f2" everything above the second (a one-floor building: the roof).
-   Items are tied to a building by their position: inside the footprint and above its floor. */
+   4. Cut heights per building, like an architect's plan: CUT (1.3 m) above the floor of each storey, and the wall top. A mesh that crosses a cut is cut into pieces along it
+      (a merged "all facade walls" mesh of a main building, a door, a window), a mesh that does not belongs to the piece of the building it stands in. Pieces, bottom to top:
+      0..n-1 = up to the cut of storey 1..n (storey k with its walls to 1.3 m, the floors and ceilings of the storeys below), n = the rest of the top storey's walls, n+1 = the roof.
+      The slab between two storeys is under the cut of the lower one only by its top: a cut just under the next floor (the first version) went INTO a 0.3 m slab and left its lower half as a lid.
+   Hiding: "roofs" hides the roof (n+1) of every building; "f1" everything above the first piece, "f2" above the second (a one-floor building has no cuts: both hide its roof).
+   Items belong to the storey whose floor they stand on (their base, so a table is whole even if it is higher than the cut); on the roof they belong to the roof. */
 (() => {
 "use strict";
-const BIN = 0.05, MARGIN = 0.3, HUGE = 70, MIN_FLOOR_GAP = 2.4, HEADROOM = 2.5, SLAB = 0.12, FALLBACK_STOREY = 2.2;
+const BIN = 0.05, MARGIN = 0.3, HUGE = 70, MIN_FLOOR_GAP = 2.4, HEADROOM = 2.5, CUT = 1.3, FALLBACK_STOREY = 2.2;
 const L = {};
 
 /* the small table of what the rules cannot know (see README "Крыши и этажи"): groups that are scenery, not buildings */
@@ -89,7 +90,7 @@ function analyseBuilding(THREE, members, geoms, keyHint) {
   const hi = win.filter(p => p.area >= 0.35 * strongest).pop(); let top = hi ? hi.y : topFloor + FALLBACK_STOREY;
   if (box.y1 < top + 0.25) { analyseBuilding.why = "no roof: top " + top.toFixed(2) + " y1 " + box.y1.toFixed(2) + " win " + win.map(p => p.y.toFixed(2) + ":" + p.area.toFixed(0)).join(" "); return null; }   // nothing rises over the walls: no roof, nothing to hide
   const ov = L.OVERRIDES[keyHint]; if (ov && ov.top != null && ov.top > topFloor + 1 && ov.top < box.y1) top = ov.top;
-  const planes = []; for (let i = 1; i < floors.length; i++) planes.push(floors[i] - SLAB); planes.push(top);
+  const planes = floors.map(f => f + CUT); planes.push(top);
   return { box, y0, floors, planes, n: floors.length, top };
 }
 
@@ -143,15 +144,11 @@ function sliceMesh(THREE, m, toRoot, planes) {
 }
 
 const isRoofMesh = (bb, y0) => bb.min.y >= y0 + 1.5 && bb.max.x - bb.min.x > 0.5 && bb.max.z - bb.min.z > 0.5;
-/* level of a whole mesh that is not cut: 0 = lowest. Flat things (ceilings, slabs) belong to the level that starts at their height, a canopy over a terrace to the roof */
-function levelOfMesh(bb, planes, y0) {
-  const h = bb.max.y - bb.min.y, flat = h <= 0.15, wide = (bb.max.x - bb.min.x) > 0.5 && (bb.max.z - bb.min.z) > 0.5;
-  let lv = 0;
-  for (let k = 0; k < planes.length; k++) {
-    const p = planes[k], above = flat ? bb.max.y >= p - 0.05 : bb.min.y >= p - 0.05;
-    const canopy = k === planes.length - 1 && h <= 0.4 && wide && bb.min.y >= (k > 0 ? planes[k - 1] : y0) + 1.5;   /* 1.5 m over the floor it stands on: not that floor's own slab */
-    if (above || canopy) lv = k + 1;
-  }
+/* piece of a whole mesh that is not cut: by its middle against the cuts. A flat wide thing in the upper part of the top storey (a ceiling, a soffit, a canopy) is the roof's */
+function levelOfMesh(bb, planes) {
+  const n = planes.length - 1, mid = (bb.min.y + bb.max.y) / 2, h = bb.max.y - bb.min.y, wide = (bb.max.x - bb.min.x) > 0.5 && (bb.max.z - bb.min.z) > 0.5;
+  let lv = 0; for (let k = 0; k < planes.length; k++) if (mid >= planes[k]) lv = k + 1;
+  if (lv === n && h <= 0.4 && wide) lv = n + 1;
   return lv;
 }
 const crosses = (bb, p) => bb.min.y < p - 0.05 && bb.max.y > p + 0.25 && p - bb.min.y >= 0.25 && (bb.max.y - bb.min.y) > 0.5;
@@ -210,7 +207,7 @@ L.build = (root, o) => {
       /* our own detailed villa has had its roof rule since the first version (everything above 2.12 m except the sala): ceilings, fans and window heads go with the roof, as before */
       if (b.n === 1 && b.key === "villa") { lv.set(i.m, { b: b.id, l: bb.min.y > 2.12 && !/^Сала/.test(i.m.name) ? 1 : 0 }); continue; }
       if (b.n === 1) { lv.set(i.m, { b: b.id, l: isRoofMesh(bb, b.y0) ? 1 : 0 }); continue; }
-      if (!cross) { const l = levelOfMesh(bb, b.planes, b.y0); if (l > 0 || true) lv.set(i.m, { b: b.id, l }); continue; }
+      if (!cross) { lv.set(i.m, { b: b.id, l: levelOfMesh(bb, b.planes) }); continue; }
       const toRoot = new THREE.Matrix4().multiplyMatrices(inv, i.m.matrixWorld);
       const parts = sliceMesh(THREE, i.m, toRoot, b.planes).map(({ level, geometry }) => {
         const p = new THREE.Mesh(geometry, i.m.material); p.name = i.m.name; p.userData = Object.assign({}, i.m.userData); p.castShadow = i.m.castShadow; p.receiveShadow = i.m.receiveShadow; p.renderOrder = i.m.renderOrder;
@@ -224,16 +221,16 @@ L.build = (root, o) => {
   return { buildings: buildings.map(b => ({ id: b.id, key: b.key, box: b.box, y0: b.y0, floors: b.floors, planes: b.planes, n: b.n, top: b.top })), levels: lv, pieces };
 };
 
-/* is level l (0-based) of building b hidden in this view? view: all | roofs | f1 | f2 */
+/* is piece l of building b hidden in this view? view: all | roofs | f1 | f2. Pieces: see the top of the file (a one-floor building: 0 = everything, 1 = roof) */
 L.hidden = (b, l, view) => {
   if (!b || view === "all") return false;
-  const roof = b.n;                                 // levels 0..n-1 are the floors, n is the roof
-  if (view === "roofs") return l >= roof;
+  if (b.n === 1) return l >= 1;
+  if (view === "roofs") return l >= b.n + 1;
   if (view === "f1") return l >= 1;
-  if (view === "f2") return l >= Math.min(2, roof);
+  if (view === "f2") return l >= 2;
   return false;
 };
-/* the building and level of a point (an item): inside a footprint and not below its floor */
+/* the building and piece of a point (an item): inside a footprint and not below its floor; the storey whose floor it stands on, the roof above the wall top */
 L.levelAt = (model, x, y, z) => {
   let best = null;
   for (const b of model.buildings) {
@@ -241,7 +238,9 @@ L.levelAt = (model, x, y, z) => {
     if (!best || (b.box.x1 - b.box.x0) * (b.box.z1 - b.box.z0) < (best.box.x1 - best.box.x0) * (best.box.z1 - best.box.z0)) best = b;
   }
   if (!best) return null;
-  let l = 0; for (let k = 0; k < best.planes.length; k++) if (y >= best.planes[k]) l = k + 1;
+  if (best.n === 1) return { b: best, l: 0 };
+  let l = 0; for (let k = 1; k < best.floors.length; k++) if (y >= best.floors[k] - 0.3) l = k;
+  if (y >= best.top) l = best.n + 1;
   return { b: best, l };
 };
 window.Levels = L;
