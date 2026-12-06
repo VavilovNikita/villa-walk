@@ -551,7 +551,8 @@ const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
 const peers = new Map(); // peerId -> peer
 const send = (ws, m) => { if (ws.readyState === 1) ws.send(typeof m === "string" ? m : JSON.stringify(m)); };
 function broadcast(m, except) { const s = JSON.stringify(m); for (const p of peers.values()) if (p !== except && p.hello) send(p.ws, s); }
-const peerList = () => [...peers.values()].filter(p => p.hello).map(p => ({ peerId: p.id, uid: p.uid, name: p.name, color: p.color, presence: p.presence }));
+/* edit: holds the editor's key (the key itself never leaves the server); page: "villa" (the scene) or "catalog" (/catalog, no avatar in the scene) */
+const peerList = () => [...peers.values()].filter(p => p.hello).map(p => ({ peerId: p.id, uid: p.uid, name: p.name, color: p.color, presence: p.presence, edit: p.canEdit, page: p.page }));
 const sendPeers = () => broadcast({ t: "peers", list: peerList() });
 
 function cleanPresence(d, canEdit) {
@@ -571,8 +572,33 @@ function cleanPresence(d, canEdit) {
   return o;
 }
 
+/* Hand something over to another editor ("Передать"): a colour (with its finish), a library model or a texture goes to every open villa tab of the person with the uid
+   in `to`, except the tab that sent it. Nothing is stored. The sender (`from`) is taken from the connection, never from the message; both ends must hold the editor's key. */
+function handoff(peer, m) {
+  const ref = typeof m.ref === "string" ? m.ref.slice(0, 40) : undefined;
+  if (!peer.canEdit) return send(peer.ws, { t: "error", code: "forbidden", ref: "handoff" });
+  try {
+    if (typeof m.to !== "string" || !/^[A-Za-z0-9]{8,32}$/.test(m.to)) bad();
+    const out = { t: "handoff", kind: m.kind, from: { uid: peer.uid, name: peer.name, color: peer.color } };
+    if (m.kind === "color") {
+      if (typeof m.color !== "string" || !HEX.test(m.color)) bad();
+      const f = fin(m.finish); if (f === undefined) bad();
+      out.color = m.color; out.finish = f;
+    } else if (m.kind === "model") {
+      if (typeof m.model !== "string" || !ID.test(m.model) || !getDoc("models", m.model)) bad();
+      out.model = m.model;
+    } else if (m.kind === "tex") {
+      const tex = texDoc(m.tex); if (!tex) bad();
+      out.tex = tex;
+    } else bad();
+    const s = JSON.stringify(out); let n = 0;
+    for (const p of peers.values()) if (p !== peer && p.hello && p.canEdit && p.page === "villa" && p.uid === m.to) { send(p.ws, s); n++; }
+    send(peer.ws, { t: "handoff.result", to: m.to, kind: m.kind, delivered: n, ref });
+  } catch (e) { if (e.message !== "invalid") root.log.error(e); send(peer.ws, { t: "error", code: "invalid", ref: "handoff" }); }
+}
+
 wss.on("connection", (ws, req) => {
-  const peer = { ws, id: crypto.randomBytes(6).toString("hex"), hello: false, canEdit: false, alive: true, tokens: 100, tAt: Date.now(), strikes: 0, lastPres: 0, presence: null };
+  const peer = { ws, id: crypto.randomBytes(6).toString("hex"), hello: false, page: "villa", canEdit: false, alive: true, tokens: 100, tAt: Date.now(), strikes: 0, lastPres: 0, presence: null };
   peers.set(peer.id, peer);
   const helloTimer = setTimeout(() => { if (!peer.hello) ws.close(4000, "no hello"); }, 5000);
   ws.on("pong", () => { peer.alive = true; });
@@ -589,7 +615,7 @@ wss.on("connection", (ws, req) => {
       peer.name = clean(m.name) || "Гость";
       peer.color = typeof m.color === "string" && HEX.test(m.color) ? m.color : "#2f6f62";
       peer.uid = typeof m.uid === "string" && /^[A-Za-z0-9]{8,32}$/.test(m.uid) ? m.uid : crypto.randomBytes(8).toString("hex");
-      if (first) { peer.canEdit = typeof m.key === "string" && keyOk(m.key); peer.hello = true; clearTimeout(helloTimer); send(ws, { t: "welcome", peerId: peer.id, uid: peer.uid, canEdit: peer.canEdit }); }
+      if (first) { peer.canEdit = typeof m.key === "string" && keyOk(m.key); peer.page = m.page === "catalog" ? "catalog" : "villa"; peer.hello = true; clearTimeout(helloTimer); send(ws, { t: "welcome", peerId: peer.id, uid: peer.uid, canEdit: peer.canEdit }); }
       sendPeers(); return;
     }
     if (!peer.hello) return;
@@ -599,6 +625,7 @@ wss.on("connection", (ws, req) => {
       const d = cleanPresence(m.d, peer.canEdit); if (!d) return;
       peer.presence = d; broadcast({ t: "presence", peerId: peer.id, d }, peer); return;
     }
+    if (m.t === "handoff") return handoff(peer, m);
     const fn = MUT[m.t]; if (!fn) return;
     if (!peer.canEdit) return send(ws, { t: "error", code: "forbidden", ref: m.t });
     try { broadcast(fn(m, peer)); } catch (e) { if (e.message !== "invalid") root.log.error(e); send(ws, { t: "error", code: "invalid", ref: m.t }); }

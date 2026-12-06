@@ -41,9 +41,12 @@ const toHotel = p => ({ ...p, t: [p.t[2] + 87.8, p.t[1], -p.t[0] - 19.7], s: [p.
 const HOTEL = [
   { name: "Вилла_09_корень", root: true },
   ...VILLA.map(p => ({ ...toHotel(p), name: "Вилла_09_" + p.name, parent: "Вилла_09_корень" })),
-  { name: "Сосед_этаж1_стена", mat: "Фасад — стены", t: [83, 1.7, -42], s: [6, 3.4, 0.2] },
-  { name: "Сосед_этаж2_стена", mat: "Фасад — стены", t: [83, 5.1, -42], s: [6, 3.3, 0.2] },
-  { name: "Сосед_крыша", mat: "Крыша — черепица", t: [83, 7.4, -42], s: [7, 0.6, 3] },
+  /* a two-storey neighbour: floors at 0 and 3.4, walls 0..3.4 and 3.4..6.7, a roof at 7.1..7.7 */
+  { name: "Сосед_пол1", mat: "Гостиная — пол", t: [83, -0.05, -42], s: [6, 0.1, 3] },
+  { name: "Сосед_пол2", mat: "Гостиная — пол", t: [83, 3.35, -42], s: [6, 0.1, 3] },
+  { name: "Сосед_этаж1_стена", mat: "Фасад — стены", t: [83, 1.7, -43.5], s: [6, 3.4, 0.2] },
+  { name: "Сосед_этаж2_стена", mat: "Фасад — стены", t: [83, 5.05, -43.5], s: [6, 3.3, 0.2] },
+  { name: "Сосед_крыша", mat: "Крыша — черепица", t: [83, 7.4, -42], s: [7, 0.6, 4] },
   { name: "Участок_газон", mat: "Газон", t: [88, -0.005, -24], s: [40, 0.01, 40] },
 ];
 
@@ -103,18 +106,54 @@ const HOTEL = [
     assert.strictEqual(colors1["Отель — Фасад — стены"], colors0["Отель — Фасад — стены"], "the neighbour's wall is not repainted");
     step("a repaint of «Фасад — стены» changes the villa only");
 
-    /* roof button: walk mode shows the roof, the button hides the villa's */
-    await page.click("#mWalk"); await sleep(300);
+    /* the top-view switch: roofs of every building, then a floor at a time, per building */
     const vis = async () => Object.fromEntries((await page.evaluate(() => window.__villaMeshes())).map(m => [m.name, m.visible]));
-    let v = await vis(); assert(v["Крыша_нижний_скат"] && v["Сосед_этаж2_стена"] && v["Сосед_крыша"], "roofs shown in walk mode");
-    await page.click("#bRoof"); await sleep(300); v = await vis();
+    const view = async w => { await page.evaluate(x => { const el = document.getElementById("selView"); el.value = x; el.dispatchEvent(new Event("change")); }, w); await sleep(300); };
+    const itemVis = async id => (await page.evaluate(i => window.__villaItem(i), id)).visible;
+    const FURN = { f1: "bbbbbb01", f2: "bbbbbb02" };
+    send({ t: "items.set", items: [{ id: FURN.f1, doc: { type: "model", model: M, x: 22.3, y: 0, z: -4.8, ry: 0 } }, { id: FURN.f2, doc: { type: "model", model: M, x: 22.3, y: 3.4, z: -4.8, ry: 0 } }] }); await sleep(500);
+    await page.evaluate(() => window.__villaView([22.3, 30, -4.2], [22.3, 0, -4.8])); await sleep(300);
+    const lev = await page.evaluate(() => window.__villaLevels());
+    const nb = lev.buildings.find(b => b.n === 2);
+    assert(nb, "the neighbour is found as a two-floor building: " + JSON.stringify(lev.buildings.map(b => [b.key, b.n])));
+    assert(lev.buildings.some(b => b.n === 1), "the villa is a one-floor building next to it (levels are per building)");
+    await view("all"); let v = await vis();
+    assert(v["Крыша_нижний_скат"] && v["Сосед_этаж2_стена"] && v["Сосед_крыша"], "«Всё видно» shows everything");
+    await view("roofs"); v = await vis();
     assert.strictEqual(v["Крыша_нижний_скат"], false, "the villa's roof is hidden");
-    assert.strictEqual(v["Сосед_этаж2_стена"], true, "the neighbour's second floor stays");
-    assert.strictEqual(v["Сосед_крыша"], true, "the neighbour's roof stays");
-    assert.strictEqual(v["Задняя_стена_гостиная_0"], true, "the villa's wall stays");
+    assert.strictEqual(v["Сосед_крыша"], false, "the neighbour's roof is hidden");
+    assert(v["Сосед_этаж2_стена"] && v["Сосед_пол2"] && v["Задняя_стена_гостиная_0"], "walls and floors stay");
+    assert(await itemVis(FURN.f2) && await itemVis(FURN.f1), "furniture stays");
+    step("«Крыши» hides the roofs of both buildings");
+    await view("f1"); v = await vis();
+    assert.strictEqual(v["Сосед_этаж2_стена"], false, "second floor walls hidden");
+    assert.strictEqual(v["Сосед_пол2"], false, "second floor slab hidden");
+    assert(v["Сосед_этаж1_стена"] && v["Сосед_пол1"], "first floor stays");
+    assert(v["Задняя_стена_гостиная_0"] && v["Пол_гостиная"] && !v["Крыша_нижний_скат"], "the one-floor villa keeps its walls and loses its roof");
+    assert.strictEqual(await itemVis(FURN.f2), false, "furniture on the second floor is hidden");
+    assert.strictEqual(await itemVis(FURN.f1), true, "furniture on the first floor stays");
+    step("«1 этаж»: the second floor and what stands on it are hidden, per building");
+    /* a click goes through what is hidden to the first-floor floor */
+    const [sx, sy] = await page.evaluate(() => window.__villaScreen(22.3, 0, -4.2));
+    const hit = await page.evaluate(([x, y]) => window.__villaPick(x, y), [sx, sy]);
+    assert(hit && hit.name === "Сосед_пол1", "the click lands on the first-floor floor: " + JSON.stringify(hit));
+    step("a click through the hidden floors hits the first-floor floor");
+    await view("f2"); v = await vis();
+    assert(v["Сосед_этаж2_стена"] && v["Сосед_пол2"] && v["Сосед_этаж1_стена"], "both floors shown");
+    assert.strictEqual(v["Сосед_крыша"], false, "only the roof is hidden");
+    assert(await itemVis(FURN.f2), "second-floor furniture shown");
+    const hit2 = await page.evaluate(([x, y]) => window.__villaPick(x, y), await page.evaluate(() => window.__villaScreen(22.3, 3.4, -4.2)));
+    assert(hit2 && hit2.name === "Сосед_пол2", "the click lands on the second floor: " + JSON.stringify(hit2));
+    step("«2 этаж» hides only the roof");
+    await page.click("#mWalk"); await sleep(300); v = await vis();
+    assert(v["Крыша_нижний_скат"] && v["Сосед_этаж2_стена"] && v["Сосед_крыша"] && await itemVis(FURN.f2), "walk mode shows everything");
     const casters = Object.fromEntries((await page.evaluate(() => window.__villaMeshes())).map(m => [m.name, m.cast]));
     assert(casters["Крыша_нижний_скат"] && !casters["Сосед_крыша"], "only the villa casts shadows");
-    step("the roof button hides the villa's roof and nothing of the neighbour; only the villa casts shadows");
+    step("walk mode shows everything; only the villa casts shadows");
+    await page.click("#mOrbit").catch(() => page.evaluate(() => document.getElementById("mOrbit").click())); await sleep(300); v = await vis();
+    assert.strictEqual(v["Сосед_крыша"], false, "leaving walk returns to the chosen view");
+    assert.strictEqual(await page.evaluate(() => document.getElementById("selView").value), "f2", "…and the switch shows it");
+    step("leaving walk returns to the chosen view");
 
     /* preset: apply -> the same items in the same places, the same floor */
     const ap = await h.api("POST", "/api/presets/" + saved.id + "/apply", {}); assert.strictEqual(ap.status, 200);

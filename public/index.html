@@ -66,6 +66,16 @@ button[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--acc
 #lib .list{flex:1 1 auto;min-height:0;overflow:auto;padding:0 8px 10px;display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:min-content;align-content:start;gap:8px}
 #lib .list .empty{grid-column:1/-1;padding:4px}
 .card{position:relative;min-width:0}
+/* handing over ("Передать"): the receiver picker in the library, the button under a card, the bar of an offer that waits */
+.holine{padding:0 12px 8px}.holine:empty{display:none}
+.ho-sel{display:flex;align-items:center;gap:6px;font-size:13px}.ho-sel select{flex:1;min-width:0;height:32px;border:1px solid var(--line);border-radius:8px;background:var(--panel-solid);padding:0 4px}
+.ho-row{padding:3px 0 0}.ho-btn{width:100%;min-height:30px;padding:2px 6px;font-size:12px}.ho-btn.inline{width:auto;min-height:30px;font-size:13px}
+#handBar{left:50%;transform:translateX(-50%);bottom:calc(122px + env(safe-area-inset-bottom,0px));padding:8px 10px;display:flex;gap:8px;align-items:center;max-width:calc(100vw - 24px);z-index:30}
+#handBar .hsw{width:22px;height:22px;border-radius:6px;border:1px solid var(--line);flex:none}
+#handBar .htx{min-width:0;overflow-wrap:anywhere;font-size:13px}
+.toast-act{margin-left:8px;min-height:30px}
+#selView{height:32px;border:1px solid var(--line);border-radius:8px;background:var(--panel-solid);padding:0 4px;color:inherit;font:inherit}
+@media (max-width:720px),(pointer:coarse){ .ho-btn,.ho-btn.inline,.ho-sel select,.toast-act,#handBar button{min-height:44px} #handBar{bottom:calc(150px + env(safe-area-inset-bottom,0px))} }
 .card-main{display:flex;flex-direction:column;align-items:stretch;gap:2px;text-align:left;padding:5px 5px 6px;height:auto;width:100%;min-width:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .card-main:disabled{opacity:1;cursor:default}
 .card-main .cn{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 2px}
@@ -297,7 +307,7 @@ body.dragging{cursor:grabbing;user-select:none;-webkit-user-select:none}
   #top h1{display:none}
   #top>*{flex:none}
   #top button{padding-left:10px;padding-right:10px;white-space:nowrap}
-  #bGhost{min-height:44px}
+  #bGhost,#selView{min-height:44px}
   #people{top:calc(62px + env(safe-area-inset-top,0px));left:12px;right:auto;max-width:calc(100vw - 24px)}
   #hint{font-size:12px}
   #banner{top:calc(110px + env(safe-area-inset-top,0px))}
@@ -390,7 +400,9 @@ body.variant-view #videoPanel{top:calc(90px + env(safe-area-inset-top,0px))}
     <button id="mOrbit" aria-pressed="true">Обзор</button>
     <button id="mWalk" aria-pressed="false">Прогулка</button>
   </div>
-  <button id="bRoof" aria-pressed="false" title="Показать или скрыть крышу и потолки">Крыша</button>
+  <select id="selView" aria-label="Что видно сверху" title="Что видно сверху: всё, без крыш, только первый этаж, до второго этажа (у каждого здания по своим этажам). Только ваш вид, другим не передаётся">
+    <option value="all">Всё видно</option><option value="roofs">Крыши</option><option value="f1">1 этаж</option><option value="f2">2 этаж</option>
+  </select>
   <button id="bGhost" aria-pressed="true" hidden title="Проходить сквозь стены, ограды и калитку (клавиша N). Пол остаётся">Сквозь стены</button>
   <button id="bTop" class="ghost" title="Вид сверху">Сверху</button>
   <button id="bLib" class="ghost" aria-expanded="true">Мебель</button>
@@ -417,6 +429,7 @@ body.variant-view #videoPanel{top:calc(90px + env(safe-area-inset-top,0px))}
     <input id="libSearch" type="search" placeholder="Название или номер (№12)" aria-label="Поиск по названию или номеру" autocomplete="off">
     <select id="libSort" aria-label="Сортировка" hidden><option value="new">Новые</option><option value="name">По названию</option><option value="num">По номеру</option></select>
   </div>
+  <div id="hoLine" class="holine"></div>
   <div id="pickBar" class="pickbar" hidden>
     <span id="pickCount" class="pick-count" role="status">Выбрано: 0</span>
     <button id="bPickOnly" aria-pressed="false" title="Показать отмеченные модели из всех папок">Только выбранные</button>
@@ -462,7 +475,9 @@ body.variant-view #videoPanel{top:calc(90px + env(safe-area-inset-top,0px))}
 <script src="/tex.js"></script>
 <script src="/texdlg.js"></script>
 <script src="/sync.js"></script>
+<script src="/handoff.js"></script>
 <script src="/picker.js"></script>
+<script src="/levels.js"></script>
 <script src="/xform.js"></script>
 <script src="/video.js"></script>
 <script src="/upq.js"></script>

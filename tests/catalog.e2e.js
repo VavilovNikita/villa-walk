@@ -23,7 +23,7 @@ const step = m => console.log("• " + m);
       return p;
     };
     const ed = await open(h.KEY);
-    assert.strictEqual(sockets.length, 0, "no websocket"); assert(!reqs.some(u => /villa\.glb/.test(u)), "villa.glb not loaded");
+    assert.strictEqual(sockets.length, 1, "an editor connects one websocket (the handoff: «Передать»), nothing else"); assert(!reqs.some(u => /villa\.glb/.test(u)), "villa.glb not loaded");
     assert(!reqs.some(u => /\/api\/state/.test(u)), "light /api/catalog, not /api/state");
     assert.strictEqual(await ed.locator("#grid .card").count(), 3, "all models in the root view? (root shows whole tree)");
     step("loads without house, scene or websocket");
@@ -43,7 +43,7 @@ const step = m => console.log("• " + m);
     await ed.fill("#q", "");
 
     await ed.locator('#tree .tn[data-folder="all"]').click();
-    await ed.locator('#grid .card[data-id="' + a + '"] button').click();
+    await ed.locator('#grid .card[data-id="' + a + '"] button[aria-pressed]').click();
     await ed.waitForFunction(() => window.__catalog().viewer, null, { timeout: 30000 });
     assert.strictEqual(await ed.locator("#dTitle").innerText(), "Стул");
     const meta = await ed.locator("#dMeta").innerText(); assert(/№/.test(meta) && /Мебель/.test(meta) && /мм/.test(meta) && /КБ/.test(meta), "meta: " + meta);
@@ -64,7 +64,7 @@ const step = m => console.log("• " + m);
     step("pick mark by the editor, only-picked filter");
 
     const vw = await open(null);
-    await vw.locator('#grid .card[data-id="' + a + '"] button').click();
+    await vw.locator('#grid .card[data-id="' + a + '"] button[aria-pressed]').click();
     assert(await vw.locator("#pickRow").isHidden(), "no checkbox without the key"); assert(await vw.locator("#pickLine").isVisible(), "read-only 'picked' line");
     assert.strictEqual((await h.api("POST", "/api/models/pick", { ids: [b], picked: true }, null)).status, 403, "server refuses without the key");
     const home = await vw.locator("a[href]").evaluateAll(l => l.map(x => x.getAttribute("href")));
@@ -73,7 +73,7 @@ const step = m => console.log("• " + m);
 
     const ph = await open(h.KEY, { touch: true, viewport: { width: 390, height: 780 } });
     assert(await ph.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "no horizontal scroll on a phone");
-    await ph.locator('#grid .card[data-id="' + a + '"] button').click();
+    await ph.locator('#grid .card[data-id="' + a + '"] button[aria-pressed]').click();
     const box = await ph.locator("#detail").boundingBox(); assert(box.width >= 380 && box.height >= 700, "viewer is full screen on a phone: " + JSON.stringify(box));
     await ph.locator("#dClose").click(); assert(await ph.locator("#detail").isHidden(), "closes");
     step("phone width");

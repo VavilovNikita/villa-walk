@@ -1,6 +1,7 @@
 /* The model catalog page (/catalog): tree of folders, grid of cards, a big 3D view of the chosen model. View only - except the "Выбрано" mark, which an editor
-   (the key kept by sync.js, ?k= works here too) changes through the same POST /api/models/pick the villa page uses. No house, no scene, no websocket: the page is
-   never in the "Здесь" list. Loading and showing a model is modelview.js, shared with the villa page. */
+   (the key kept by sync.js, ?k= works here too) changes through the same POST /api/models/pick the villa page uses. No house, no scene. A visitor without the
+   editor's key opens no websocket at all; an editor's page connects as a "catalog" peer (the "Здесь" list says "в каталоге", no avatar) only to hand a model or a
+   colour over to somebody walking the villa ("Передать", handoff.js). Loading and showing a model is modelview.js, shared with the villa page. */
 (() => {
 "use strict";
 const $ = id => document.getElementById(id);
@@ -51,9 +52,10 @@ function card(id) {
   if (src) { const im = el("img", { alt: "", width: "256", height: "256", loading: "lazy", decoding: "async", src }); im.onerror = () => { im.replaceWith(el("div", { class: "ph", text: "Нет превью" })); }; thumb.append(im); } else thumb.append(el("div", { class: "ph", text: "Нет превью" }));
   if (MV.numText(m)) thumb.append(el("span", { class: "cnum mono", text: MV.numText(m), title: "Номер модели в папке" }));
   const showPath = searching() || !folder || folderOf(m) !== folder;
+  const hb = Handoff.button(() => ({ kind: "model", model: id }), { text: "Передать" }), ho = el("div", { class: "ho-row" }, hb);
   const b = el("button", { title: "Открыть", "data-id": id, "aria-pressed": String(cur === id) }, thumb, el("b", { class: "cn", text: m.name || "Модель" }), el("span", { class: "mono cd", text: MV.fmtDims(m.dims) }), showPath ? el("span", { class: "cp", text: pathOf(folderOf(m)), title: pathOf(folderOf(m)) }) : null);
   b.onclick = () => select(id);
-  return el("div", { class: "card" + (m.picked ? " picked" : "") + (cur === id ? " cur" : ""), "data-id": id }, b, m.picked ? el("span", { class: "ok", role: "img", "aria-label": "Выбрано", title: "Выбрано", text: "✓" }) : null);
+  return el("div", { class: "card" + (m.picked ? " picked" : "") + (cur === id ? " cur" : ""), "data-id": id }, b, ho, m.picked ? el("span", { class: "ok", role: "img", "aria-label": "Выбрано", title: "Выбрано", text: "✓" }) : null);
 }
 
 function renderGrid() {
@@ -80,6 +82,7 @@ function select(id) {
   mv.show(() => MV.loadFresh(m)).then(() => { if (shown === id) fillMeta(); });
   fillDetail();
   document.querySelectorAll("#grid .card").forEach(c => { const on = c.dataset.id === id; c.classList.toggle("cur", on); c.firstChild.setAttribute("aria-pressed", String(on)); });
+  if (colorMode) setColorMode(false);
   const c = document.querySelector('#grid .card[data-id="' + id + '"]'); if (c && c.scrollIntoView) c.scrollIntoView({ block: "nearest" });
 }
 function closeDetail() {
@@ -95,6 +98,7 @@ function fillDetail() {
   const dl = $("dMeta"); dl.textContent = "";
   rows.forEach(([k, v], i) => dl.append(el("dt", { text: k }), el("dd", { class: i === 0 || i === 2 ? "mono" : "", text: v })));
   $("pickBox").checked = !!m.picked; $("pickRow").hidden = !edit; $("pickLine").hidden = edit || !m.picked;
+  const dh = $("hoDetail"); dh.textContent = ""; dh.append(Handoff.button(() => cur && { kind: "model", model: cur }, { text: "Передать модель", cls: "big" })); dh.hidden = false;
   const k = list.indexOf(cur); $("bPrev").disabled = k <= 0; $("bNext").disabled = k < 0 || k >= list.length - 1;
 }
 /* the real size of a model that has no stored one (never had a preview): measured from the loaded object */
@@ -112,6 +116,24 @@ $("pickBox").onchange = async () => {
   catch (e) { box.checked = !want; $("dMsg").textContent = e && e.code === "forbidden" ? "Менять отметку может только редактор." : "Не удалось изменить отметку."; }
   box.disabled = false; if (models.has(id)) { const m = models.get(id); box.checked = !!m.picked; } renderGrid(); renderBar(); if (cur) fillDetail();
 };
+
+/* ---------------- handing over: the colour section ---------------- */
+let colorMode = false, cpick = null, cvColor = "#c4a97a", cvFinish = null;
+function paintColor() { $("cvSw").style.background = cvColor; $("cvHex").textContent = cvColor.toUpperCase(); const f = Picker.FINISHES.find(x => x[0] === cvFinish); $("cvFin").textContent = "Фактура: " + (cvFinish ? f[1].toLowerCase() : "как есть"); }
+function setColorMode(on) {
+  colorMode = !!on && (edit || Sync.canEdit); $("bColor").setAttribute("aria-pressed", String(colorMode));
+  $("colorView").hidden = !colorMode; $("grid").hidden = colorMode; $("note").hidden = colorMode;
+  if (colorMode) {
+    if (cur) closeDetail();
+    if (!cpick) { cpick = Picker.create({ color: cvColor, finish: cvFinish, showFinish: true, onInput: h => { cvColor = h; paintColor(); }, onChange: ({ color, finish }) => { cvColor = color; cvFinish = finish; paintColor(); } }); $("cvPick").append(cpick.el); }
+    paintColor();
+  }
+}
+$("bColor").onclick = () => setColorMode(!colorMode);
+$("bSendColor").onclick = async () => { const r = await Handoff.send({ kind: "color", color: cvColor, finish: cvFinish }); if (r && r.delivered) Picker.addRecent(cvColor); };
+Handoff.say = m => { const e = $("hoMsg"); e.textContent = m; clearTimeout(Handoff.t); Handoff.t = setTimeout(() => { e.textContent = ""; }, 6000); };
+Handoff.btns.add($("bSendColor"));
+if (Sync.key()) { $("hoSlot").append(Handoff.mountSelect()); Sync.page = "catalog"; Sync.connect(); Sync.on("welcome", () => { $("bColor").hidden = !Sync.canEdit; if (!Sync.canEdit && colorMode) setColorMode(false); }); }
 
 /* ---------------- toolbar ---------------- */
 $("q").oninput = e => { query = e.target.value; renderTree(); renderGrid(); if (cur) fillDetail(); };

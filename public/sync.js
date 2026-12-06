@@ -27,7 +27,7 @@ const on=(n,f)=>{ (handlers[n]||(handlers[n]=[])).push(f); };
 const emit=(n,...a)=>{ for(const f of handlers[n]||[]){ try{ f(...a); }catch(e){ console.error(e); } } };
 
 let ws=null, retry=0, timer=null, started=false, wasOnline=false;
-const S={ profile, canEdit:false, peerId:null, online:false, on, peerMap:new Map() };
+const S={ profile, canEdit:false, peerId:null, online:false, on, peerMap:new Map(), page:"villa" };   // page: "villa" or "catalog" (the page that opened the socket; set before connect())
 
 function send(m){ if(ws&&ws.readyState===1&&S.online){ ws.send(JSON.stringify(m)); return true; } return false; }
 
@@ -51,13 +51,13 @@ async function loadState(){
 function open(){
   clearTimeout(timer);
   ws=new WebSocket(Env.wsUrl());
-  ws.onopen=()=>ws.send(JSON.stringify({t:"hello",name:profile.name,color:profile.color,uid:profile.uid,key:key||undefined}));
+  ws.onopen=()=>ws.send(JSON.stringify({t:"hello",name:profile.name,color:profile.color,uid:profile.uid,key:key||undefined,page:S.page==="catalog"?"catalog":undefined}));
   ws.onmessage=ev=>{
     let m; try{ m=JSON.parse(ev.data); }catch{ return; }
     switch(m.t){
       case "welcome":
         S.peerId=m.peerId; S.canEdit=!!m.canEdit; S.online=true; retry=0;
-        emit("welcome",S); emit("status",true); loadState(); wasOnline=true; break;
+        emit("welcome",S); emit("status",true); if(S.page!=="catalog") loadState(); wasOnline=true; break;
       case "peers":
         S.peerMap=new Map(m.list.map(p=>{ const old=S.peerMap.get(p.peerId); return [p.peerId,Object.assign({},old,p)]; }));
         emit("peers",S.peers()); break;
@@ -66,7 +66,8 @@ function open(){
       case "items.set": m.items=(m.items||[]).filter(e=>!(e&&staleEcho(e.id,e.doc))); if(m.items.length) emit(m.t,m); break;
       /* a preset was applied: the whole set of items is replaced; our own writes still in flight refer to items that are gone */
       case "items.replaced": inflight.clear(); emit(m.t,m); break;
-      case "error": console.warn("server rejected",m.ref,m.code); emit("error",m); loadState(); break;
+      case "error": console.warn("server rejected",m.ref,m.code); emit("error",m); if(m.ref!=="handoff"&&S.page!=="catalog") loadState(); break;
+      case "handoff.result": { const w=pending.get(m.ref); if(w){ pending.delete(m.ref); clearTimeout(w.t); w.res(m); } break; }
       default: emit(m.t,m);
     }
   };
@@ -80,7 +81,16 @@ function open(){
 }
 
 S.connect=()=>{ if(started) return; started=true; open(); };
-S.peers=()=>[...S.peerMap.values()].map(p=>({peer:p.peerId,uid:p.uid,name:p.name,color:p.color,presence:p.presence,sameTab:p.peerId===S.peerId}));
+S.peers=()=>[...S.peerMap.values()].map(p=>({peer:p.peerId,uid:p.uid,name:p.name,color:p.color,presence:p.presence,edit:!!p.edit,page:p.page==="catalog"?"catalog":"villa",sameTab:p.peerId===S.peerId}));
+/* "Передать": a colour / model / texture to another editor (by uid) - see server handoff(). Resolves with {delivered} (0 = nobody there), rejects with .code */
+const pending=new Map();
+S.handoff=(to,kind,payload)=>new Promise((res,rej)=>{
+  const ref=Math.random().toString(36).slice(2,10);
+  if(!send(Object.assign({t:"handoff",to,kind,ref},payload))){ const e=new Error("offline"); e.code="offline"; rej(e); return; }
+  const t=setTimeout(()=>{ pending.delete(ref); const e=new Error("timeout"); e.code="timeout"; rej(e); },6000);
+  pending.set(ref,{res,t,rej});
+});
+S.on("error",m=>{ if(m.ref!=="handoff") return; for(const[ref,w]of pending){ pending.delete(ref); clearTimeout(w.t); const e=new Error(m.code); e.code=m.code; w.rej(e); } });
 S.setName=name=>{ profile.name=String(name).trim().slice(0,60); saveProfile(); send({t:"hello",name:profile.name,color:profile.color,uid:profile.uid}); };
 S.presence=d=>send({t:"presence",d});
 S.setPaint=(id,doc)=>send({t:"paint.set",id,doc});

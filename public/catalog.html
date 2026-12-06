@@ -88,6 +88,40 @@ main.open{grid-template-columns:240px minmax(0,1fr) minmax(360px,440px)}
 .navrow{display:flex;gap:6px}
 #bTree{display:none}
 
+
+/* handing over ("Передать") */
+.ho-sel{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.ho-sel select{max-width:220px;height:32px}
+.ho-row{padding:4px 0 0}
+.ho-btn{width:100%;min-height:32px}
+.ho-btn.big{width:auto;min-height:40px;padding:6px 16px}
+#hoMsg{min-width:0}
+#colorView{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start;padding:6px 2px;max-width:760px}
+.cv-pick{flex:1 1 300px;min-width:260px;max-width:380px}
+.cv-side{flex:1 1 220px;display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.cv-sw{width:120px;height:120px;border-radius:12px;border:1px solid var(--line);display:block}
+/* the colour picker (the same as on the villa page) */
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.sw{aspect-ratio:1;border-radius:6px;padding:0;min-height:0;border:1px solid var(--line)}
+.sw[aria-pressed="true"]{outline:2px solid var(--accent);outline-offset:1px}
+.picker{display:flex;flex-direction:column;gap:6px}
+.pk-field{position:relative;touch-action:none}
+.pk-sv{width:100%;height:150px;display:block;border-radius:8px;border:1px solid var(--line);cursor:crosshair;touch-action:none}
+.pk-thumb{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.5);pointer-events:none}
+.pk-hue{width:100%;margin:0;height:14px;-webkit-appearance:none;appearance:none;border-radius:7px;border:1px solid var(--line);background:linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)}
+.pk-hue::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:18px;border-radius:5px;background:#fff;border:1px solid rgba(0,0,0,.5)}
+.pk-hue::-moz-range-thumb{width:14px;height:16px;border-radius:5px;background:#fff;border:1px solid rgba(0,0,0,.5)}
+.pk-vals{flex-wrap:nowrap;gap:4px}
+.pk-prev{width:28px;height:28px;border-radius:6px;border:1px solid var(--line);flex:none}
+.pk-vals input{min-width:0;height:28px;padding:0 4px;border:1px solid var(--line);border-radius:6px;background:var(--panel-solid);box-sizing:border-box}
+.pk-hex{width:70px}.pk-rgb{width:42px}
+.pk-adj{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.pk-adj button{padding:3px 4px;min-height:28px;font-size:12px}
+.pk-fam,.pk-shades,.pk-list{display:flex;flex-wrap:wrap;gap:4px}
+.pk-fam .sw,.pk-shades .sw,.pk-list .sw{width:22px;height:22px;aspect-ratio:auto;flex:none}
+.pk-fin{flex-wrap:wrap}.pk-fin button{flex:1;padding:4px 6px;font-size:12px;min-height:28px}
+.pk-fin button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+@media (max-width:760px),(pointer:coarse){ .ho-btn,.ho-sel select{min-height:44px} .ho-btn.big{min-height:48px} #bColor{min-height:44px} }
 @media (max-width:760px){
   main,main.open{grid-template-columns:minmax(0,1fr)}
   #bTree{display:inline-block}
@@ -110,12 +144,16 @@ main.open{grid-template-columns:240px minmax(0,1fr) minmax(360px,440px)}
   <button id="bPick" aria-pressed="false" title="Показать отмеченные модели из всех папок">Только выбранные</button>
   <select id="presetSel" aria-label="Вариант расстановки" title="Картинки моделей, которые стоят в этом варианте"><option value="current">Текущая расстановка</option></select>
   <button id="bZip">Скачать картинки</button>
+  <button id="bColor" aria-pressed="false" hidden title="Выбрать цвет и передать его другому человеку">Цвет</button>
+  <span id="hoSlot"></span>
   <button id="bRefresh" class="ghost" title="Загрузить список заново">Обновить</button>
   <span id="err" role="alert" hidden></span>
+  <span id="hoMsg" class="meta" role="status"></span>
 </header>
 <main id="main">
   <nav id="tree" aria-label="Папки"></nav>
-  <section id="center" aria-label="Модели"><div id="note" class="meta" role="status"></div><div id="grid"></div></section>
+  <section id="center" aria-label="Модели"><div id="note" class="meta" role="status"></div><div id="grid"></div>
+    <div id="colorView" hidden><div class="cv-pick" id="cvPick"></div><div class="cv-side"><span id="cvSw" class="cv-sw"></span><b id="cvHex" class="mono"></b><span id="cvFin" class="meta"></span><button id="bSendColor" class="primary ho-btn big" type="button">Передать цвет</button><span class="meta">Цвет (с фактурой) станет текущим цветом заливки у получателя: останется кликнуть по стене.</span></div></div></section>
   <aside id="detail" hidden aria-label="Модель">
     <div class="dhead"><h2 id="dTitle"></h2><button id="dClose" class="ghost" aria-label="Закрыть">✕</button></div>
     <div id="view"></div>
@@ -125,6 +163,7 @@ main.open{grid-template-columns:240px minmax(0,1fr) minmax(360px,440px)}
       <span class="sp"></span>
       <div class="navrow"><button id="bPrev" aria-label="Предыдущая модель" title="←">←</button><button id="bNext" aria-label="Следующая модель" title="→">→</button></div>
     </div>
+    <div class="vtools" id="hoDetail" hidden></div>
     <dl class="dl" id="dMeta"></dl>
     <label class="pickrow" id="pickRow"><input type="checkbox" id="pickBox"><span>Выбрано</span></label>
     <div class="meta" id="pickLine">✓ Выбрано</div>
@@ -139,6 +178,8 @@ main.open{grid-template-columns:240px minmax(0,1fr) minmax(360px,440px)}
 <script src="/thumbs.js"></script>
 <script src="/modelview.js"></script>
 <script src="/sync.js"></script>
+<script src="/handoff.js"></script>
+<script src="/picker.js"></script>
 <script src="/catalog.js"></script>
 </body>
 </html>

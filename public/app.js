@@ -57,12 +57,13 @@ const HOTEL_PREFIX="Отель — ";
 const matKey=n=>typeof n!=="string"?"":(n.startsWith(HOTEL_PREFIX)?n.slice(HOTEL_PREFIX.length):n).replace(/\.\d+$/,"");
 const isPassName=n=>PASS.has(matKey(n));
 const isLawn=n=>matKey(n)==="Газон";
-/* the villa's plot (its fence and the sea strip are outside it) in the villa's own coordinates, which the hotel model is built in: the roof button hides the villa's roof, not the hotel's */
+/* the villa's plot (its fence and the sea strip are outside it) in the villa's own coordinates, which the hotel model is built in: levels.js treats what stands wholly on it as one building group */
 const VILLA_PLOT={x0:-1.2,x1:10.6,z0:-10.1,z1:10.2};
 const inVillaPlot=bb=>bb.min.x>=VILLA_PLOT.x0&&bb.max.x<=VILLA_PLOT.x1&&bb.min.z>=VILLA_PLOT.z0&&bb.max.z<=VILLA_PLOT.z1;   // wholly inside: a ground plane that merely passes under the villa is not the villa
 const materials=new Map();   // name -> {mat, orig, o:{r,m}}
 const meshes=[];             // every mesh of the house
-const solids=[], floorsAll=[], roofParts=[];
+const solids=[], floorsAll=[];
+let levelModel=null, houseIsHotel=false;         // levels.js: the buildings of the house, their floors and roofs; levelMeshes: [mesh, {b, l}] of every mesh that belongs to one
 let house=null;
 const itemsRoot=new THREE.Group(); scene.add(itemsRoot);
 const items=new Map();       // id -> {doc, obj}
@@ -74,7 +75,7 @@ const texItems=new Set();    // item holders whose textured materials follow the
 const houseTex=new Map();    // look signature -> textured copy of a house material, shared by every mesh with that look
 let libVer=0;                // bumped when the texture library changes: panels that list it re-render
 let variantView=null;   // {id, name, real: Map(id -> doc)}: a variant shown on this screen only (video window); the real scene waits in `real`
-let mode="orbit", roofShown=false, selected=null, placing=null, canWrite=false;
+let mode="orbit", viewMode="roofs", savedView="roofs", selected=null, placing=null, canWrite=false;
 let xf=null;                 // Xform (xform.js): modal G / R / S, gizmo, item panel
 const selIds=new Set();      // ids of the selected items (selected.id is the main one)
 const folders=new Map();     // id -> {name,parent,order}
@@ -90,7 +91,12 @@ function partDocId(key){ return "p"+hash(key); }
 function groupOf(o){ return o.name.replace(/_\d+$/,"")||o.name; }
 function hexOf(c){ return "#"+c.clone().convertLinearToSRGB().getHexString(); }
 function setHex(c,hex){ c.setStyle(hex).convertSRGBToLinear(); }
-function toast(msg){ const t=$("toast"); t.textContent=msg; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,2600); }
+/* act: {text, fn} - a button in the toast (it stays longer: "Вернуть прежний" after a handover) */
+function toast(msg,act){
+  const t=$("toast"); t.textContent=msg;
+  if(act){ const b=document.createElement("button"); b.type="button"; b.className="toast-act"; b.textContent=act.text; b.onclick=()=>{ t.hidden=true; clearTimeout(toast.t); act.fn(); }; t.append(" ",b); }
+  t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,act?9000:2600);
+}
 function banner(msg){ const b=$("banner"); b.textContent=msg||""; b.hidden=!msg; }
 function rid(){ return Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4); }
 
@@ -126,7 +132,7 @@ const loadGltf=url=>new Promise((res,rej)=>loader.load(url,res,undefined,rej));
 
 /* walks a scene and builds everything that depends on the house: materials, collision / floor lists, roof parts */
 function indexHouse(root){
-  const idx={materials:new Map(),meshes:[],solids:[],floorsAll:[],roofParts:[],hotel:false};
+  const idx={materials:new Map(),meshes:[],solids:[],floorsAll:[],levels:null,hotel:false};
   root.traverse(o=>{ if(o.isMesh&&o.material.name&&o.material.name.startsWith(HOTEL_PREFIX)) idx.hotel=true; });   // the hotel model: see HOTEL_PREFIX
   root.traverse(o=>{
     if(!o.isMesh) return;
@@ -139,8 +145,11 @@ function indexHouse(root){
     o.userData.matName=name; o.userData.baseMat=m; idx.meshes.push(o);
     if(!isPassName(name)) idx.solids.push(o);
     if(!["Стекло","Стекло — матовая полоса","Навес — стекло","Растения"].includes(matKey(name))) idx.floorsAll.push(o);
-    if(bb.min.y>2.12 && !/^Сала/.test(o.name) && matKey(name)!=="Море" && mine) idx.roofParts.push(o);
   });
+  /* floors and roofs of every building (levels.js); a mesh that crosses a floor line is cut there, its pieces take its place in the lists */
+  idx.levels=Levels.build(root,{THREE,hotel:idx.hotel,plot:VILLA_PLOT,matKey});
+  const swap=(arr,orig,parts)=>{ const i=arr.indexOf(orig); if(i<0) return; arr.splice(i,1,...parts); };
+  for(const {orig,parts} of idx.levels.pieces){ swap(idx.meshes,orig,parts); swap(idx.solids,orig,idx.solids.includes(orig)?parts:[]); swap(idx.floorsAll,orig,idx.floorsAll.includes(orig)?parts:[]); }
   return idx;
 }
 function disposeHouse(root){
@@ -183,14 +192,15 @@ function applyHouseEnv(hotel){
 }
 function installHouse(gltf,v,isUpdate){
   const old=house, idx=indexHouse(gltf.scene); shownV=v;
-  applyHouseEnv(idx.hotel);
+  applyHouseEnv(idx.hotel); houseIsHotel=idx.hotel;
   /* the house never moves: its matrices are computed once, not on every frame for each of the thousands of nodes of a hotel (a phone feels it) */
   gltf.scene.updateMatrixWorld(true); gltf.scene.traverse(o=>{ o.matrixAutoUpdate=false; });
   house=gltf.scene; scene.add(house);
   materials.clear(); for(const[k,m]of idx.materials) materials.set(k,m);
-  for(const [arr,src] of [[meshes,idx.meshes],[solids,idx.solids],[floorsAll,idx.floorsAll],[roofParts,idx.roofParts]]){ arr.length=0; arr.push(...src); }
+  for(const [arr,src] of [[meshes,idx.meshes],[solids,idx.solids],[floorsAll,idx.floorsAll]]){ arr.length=0; arr.push(...src); }
+  levelModel=idx.levels; levelModel.list=[...levelModel.levels];
   if(old){ scene.remove(old); disposeHouse(old); }
-  applyRoof(); applyAllPaint(); reportOrphans();
+  applyLevels(); applyAllPaint(); reportOrphans();
   if(selected?.kind==="mat"){
     const mesh=meshes.find(o=>o.name===selected.mesh?.name&&o.userData.matName===selected.name)||meshes.find(o=>o.userData.matName===selected.name);
     if(mesh) selected.mesh=mesh; else select(null);
@@ -248,22 +258,46 @@ function setMode(m,initial){
   xf&&xf.modeChanged();
   orbit.enabled=(m==="orbit"); $("bGhost").hidden=m!=="walk"; $("bGhost").setAttribute("aria-pressed",ghost);
   if(m==="walk"){
-    setRoof(true,true);
+    if(!initial&&viewMode!=="all") savedView=viewMode; setView("all");
     $("cross").hidden=isTouch; $("joy").hidden=!isTouch;
   } else {
     if(document.pointerLockElement) document.exitPointerLock();
     $("cross").hidden=true; $("joy").hidden=true;
-    if(!initial) setRoof(false,true);
+    if(!initial&&viewMode==="all"&&savedView!=="all") setView(savedView);
   }
   updateHint(); sendPresence(true);
 }
 let placedFromOrbit=false;
 $("mOrbit").onclick=()=>setMode("orbit");
 $("mWalk").onclick=()=>setMode("walk");
-$("bTop").onclick=()=>{ setMode("orbit"); orbit.target.set(4.65,0,-0.5); camera.position.set(4.65,30,0.6); setRoof(false,true); };
-function setRoof(v,auto){ roofShown=v; $("bRoof").setAttribute("aria-pressed",v); applyRoof(); }
-function applyRoof(){ for(const o of roofParts) o.visible=roofShown; }
-$("bRoof").onclick=()=>setRoof(!roofShown);
+/* "Сверху": over the whole territory of the hotel model (over the villa in the old villa-only model), roofs off if everything was showing */
+$("bTop").onclick=()=>{
+  setMode("orbit"); if(viewMode==="all") setView("roofs",true);
+  const bs=levelModel?levelModel.buildings:[];
+  if(houseIsHotel&&bs.length){
+    let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9; for(const b of bs){ x0=Math.min(x0,b.box.x0); x1=Math.max(x1,b.box.x1); z0=Math.min(z0,b.box.z0); z1=Math.max(z1,b.box.z1); }
+    const cx=(x0+x1)/2, cz=(z0+z1)/2, t=Math.tan(camera.fov*Math.PI/360), h=Math.min(orbit.maxDistance-5,1.08*Math.max((z1-z0)/2/t,(x1-x0)/2/t/Math.max(0.5,camera.aspect)));
+    orbit.target.set(cx,0,cz); camera.position.set(cx,h,cz+0.01*h);
+  } else { orbit.target.set(4.65,0,-0.5); camera.position.set(4.65,30,0.6); }
+  orbit.update();
+};
+/* what the top view shows: all | roofs | f1 | f2 (levels.js decides per building). Kept in this browser; the walk shows everything and leaving it returns to the chosen view */
+const VIEWS=["all","roofs","f1","f2"], VIEW_KEY="villa.view";
+try{ const v=localStorage.getItem(Env.ls(VIEW_KEY)); if(VIEWS.includes(v)){ viewMode=v; savedView=v; } }catch{}
+function setView(v,persist){
+  if(!VIEWS.includes(v)) v="roofs";
+  viewMode=v; $("selView").value=v; applyLevels();
+  if(persist){ savedView=v; try{ localStorage.setItem(Env.ls(VIEW_KEY),v); }catch{} }
+}
+const setRoof=v=>setView(typeof v==="string"?v:(v?"all":"roofs"));   // video.js: a route point's roof flag (true = shown); it passes back what getRoof gave it, a view name
+function levelItem(obj,d){ const p=obj.position, r=levelModel&&Levels.levelAt(levelModel,p.x,p.y,p.z); obj.visible=!(r&&Levels.hidden(r.b,r.l,viewMode)); }
+function applyLevels(){
+  if(!levelModel) return;
+  for(const [o,lv] of levelModel.list) o.visible=!Levels.hidden(levelModel.buildings[lv.b],lv.l,viewMode);
+  for(const h of items.values()) levelItem(h.obj);
+}
+$("selView").onchange=e=>setView(e.target.value,true);
+$("selView").value=viewMode;
 $("bGhost").onclick=()=>setGhost(!ghost);
 
 addEventListener("keydown",e=>{
@@ -276,6 +310,7 @@ addEventListener("keydown",e=>{
   const c=e.code;
   if(c==="Escape"){ if(placing&&tool!=="add") cancelPlacing(); else if(tool) setTool(null); else select(null); return; }
   if(!canWrite) return;
+  if(c==="KeyY"&&handIn){ takeHand(handIn); return; }
   if(c==="KeyQ") setTool("paint");
   else if(c==="KeyE") setTool("add");
   else if(c==="KeyG") grab();
@@ -497,12 +532,13 @@ const clampMm=v=>Math.min(20000,Math.max(5,Math.round(v)));
 function texList(){
   return [...Tex.builtinKeys.map(k=>({builtin:k})),...[...Tex.library.entries()].sort((a,b)=>(b[1].at||0)-(a[1].at||0)).map(([id])=>({id}))];
 }
-function texCard(src,{pressed,onClick,onInfo}){
+function texCard(src,{pressed,onClick,onInfo,onHand}){
   const s=Tex.defaultSize(src), tt=el("span",{class:"tt"}), u=Tex.thumbOf(src); if(u) tt.style.backgroundImage="url("+u+")";
   const b=el("button",{class:"tcard","aria-pressed":String(!!pressed),title:Tex.nameOf(src)},tt,el("span",{class:"cn",text:Tex.nameOf(src)}),el("span",{class:"mono cd",text:s[0]+"×"+s[1]+" мм"}));
   b.dataset.k=Tex.srcKey(src); b.addEventListener("click",onClick);
   const root=el("div",{class:"card"},b);
   if(onInfo) root.append(el("button",{class:"card-i ghost",text:"i",title:"О текстуре","aria-label":"О текстуре",on:{click:onInfo}}));
+  if(onHand) root.append(el("div",{class:"ho-row"},Handoff.button(onHand)));
   return root;
 }
 /* o: {what, get() -> tex|null, finish() -> finish|null, apply(texOrNull, final, finish?, undoKey?)}.
@@ -706,7 +742,7 @@ function normDoc(d){
   return o;
 }
 function applyObjXf(obj,d,skipPos){
-  if(!skipPos) obj.position.set(d.x||0,d.y||0,d.z||0);
+  if(!skipPos){ obj.position.set(d.x||0,d.y||0,d.z||0); levelItem(obj); }
   obj.rotation.set(d.rx||0,d.ry||0,d.rz||0,"YXZ"); obj.scale.set(d.sx||1,d.sy||1,d.sz||1);
 }
 const localBusy=id=>(ptr.drag&&ptr.drag.id===id)||(placing&&placing.moveId===id)||(xf&&xf.touching(id));
@@ -895,12 +931,13 @@ function placeholder(failed){
   return el("div",{class:"ph"},cubeIcon(),el("span",{text:failed?"Нет превью":"Готовлю превью…"}));
 }
 /* one grid card. src() -> url | null, failed() -> bool, dims() -> [w,d,h] | null */
-function makeCard({id,kind,name,dims,extra,path,num,src,failed,onPlace,onInfo,onSelect,selected:isSel,build,picked,onPick}){
+function makeCard({id,kind,name,dims,extra,path,num,src,failed,onPlace,onInfo,onSelect,selected:isSel,build,picked,onPick,onHand}){
   const thumb=el("div",{class:"thumb"});
   const numEl=num?el("span",{class:"cnum mono",title:"Номер модели в папке"}):null; if(numEl) thumb.append(numEl);   // bottom-left of the picture: the mark (top-left) and the "i" (top-right) stay free
   const main=el("button",{class:"card-main",title:"Поставить в сцену"},thumb,el("b",{class:"cn"}),el("span",{class:"mono cd"}),extra?el("span",{class:"mono ce"}):null,path?el("span",{class:"cp"}):null);
   const info=el("button",{class:"card-i ghost",text:"i",title:"Предпросмотр","aria-label":"Предпросмотр"});
   const root=el("div",{class:"card"},main,info);
+  if(onHand) root.append(el("div",{class:"ho-row"},Handoff.button(onHand)));   // "Передать" under the card: the model goes into the other editor's hands
   /* the "Выбрано" mark: a checkbox for the editor (a button, so that the scene's hotkeys keep working after a click), a badge for a viewer */
   let mark=null;
   if(picked){
@@ -1162,7 +1199,8 @@ function renderLib(){
     const list=texList().filter(s=>hit(Tex.nameOf(s)));
     for(const s of list) L.append(texCard(s,{pressed:tool==="tex"&&sameSrc(s,texBrush.src),
       onClick:()=>{ if(!canWrite){ openTexInfo(s); return; } texBrush={src:srcOf(s),sizeMm:null,rot:0,offMm:[0,0],tint:null}; saveTexBrush(); if(tool!=="tex") setTool("tex"); else renderTools(); renderLib(); },
-      onInfo:()=>openTexInfo(s)}));
+      onInfo:()=>openTexInfo(s),
+      onHand:()=>({kind:"tex",tex:sameSrc(s,texBrush.src)?brushTex():Object.assign(srcOf(s),{rot:0,offMm:[0,0],tint:null})})}));
     if(!list.length) L.append(el("div",{class:"meta empty",text:"Ничего не найдено."}));
   } else {
     if(libFolder&&!folders.has(libFolder)) libFolder=null;
@@ -1185,7 +1223,7 @@ function renderLib(){
         selected:libSel.has(id),onSelect:()=>{ if(libSel.has(id)) libSel.delete(id); else libSel.add(id); renderLib(); },
         picked:()=>!!models.get(id)?.picked,onPick:v=>pickOne(id,v),
         src:()=>{ const m=models.get(id); return m?modelThumbSrc(m):null; },failed:()=>thumbJobs.failed.has(id),
-        onPlace:()=>startPlacing({doc:{type:"model",model:id,r:0,s:1}}),onInfo:()=>openPreview({kind:"up",id}),
+        onPlace:()=>startPlacing({doc:{type:"model",model:id,r:0,s:1}}),onInfo:()=>openPreview({kind:"up",id}),onHand:()=>({kind:"model",model:id}),
         build:()=>{ const m=models.get(id); return m?loadFresh(m):null; }}));
     }
   }
@@ -1582,7 +1620,8 @@ function renderTools(){
   if(tool==="paint"){
     const row=el("div",{class:"brush"});
     brush.forEach((c,i)=>{ const b=el("button",{class:"bsw","aria-pressed":String(i===brushIdx),"aria-label":"Цвет "+(i+1)+" "+c,title:c}); b.style.background=c; b.append(el("span",{text:String(i+1)})); b.onclick=()=>{brushIdx=i;renderTools();}; row.append(b); });
-    row.append(el("button",{text:"Цвет…","aria-pressed":String(brushPickOpen),title:"Палитра для выбранного слота",on:{click:()=>{ brushPickOpen=!brushPickOpen; renderTools(); }}}));
+    row.append(el("button",{text:"Цвет…","aria-pressed":String(brushPickOpen),title:"Палитра для выбранного слота",on:{click:()=>{ brushPickOpen=!brushPickOpen; renderTools(); }}}),
+      Handoff.button(()=>({kind:"color",color:brush[brushIdx],finish:brushFinish}),{text:"Передать",cls:"inline"}));
     T.append(row);
     T.append(el("div",{class:"meta",id:"brushMeta"})); renderToolsMeta();
   } else if(tool==="tex"){
@@ -1594,7 +1633,8 @@ function renderTools(){
       el("span",{class:"mono meta",text:sz[0]+"×"+sz[1]+" мм · "+texBrush.rot+"°"}),
       el("button",{text:"−",title:"Мельче (Shift+колесо)","aria-label":"Масштаб меньше",on:{click:()=>scaleTex(1/1.1)}}),
       el("button",{text:"+",title:"Крупнее (Shift+колесо)","aria-label":"Масштаб больше",on:{click:()=>scaleTex(1.1)}}),
-      el("button",{text:"⟳ 90°",title:"Повернуть текстуру (R)",on:{click:rotTexBrush}})));
+      el("button",{text:"⟳ 90°",title:"Повернуть текстуру (R)",on:{click:rotTexBrush}}),
+      Handoff.button(()=>{ ensureBrush(); return {kind:"tex",tex:brushTex()}; },{text:"Передать",cls:"inline"})));
     T.append(el("div",{class:"meta",text:"Красим: "+SCOPES.find(x=>x[0]===scope)[1].toLowerCase()+". Клик по стене, полу или предмету — наложить. [ ] или колесо (в прогулке) — сменить, Shift+колесо — масштаб, R — повернуть, V — область, C — взять с поверхности."}));
   } else if(tool==="add"){
     const L=addList(); const cur=L[((addIdx%L.length)+L.length)%L.length];
@@ -1607,6 +1647,62 @@ function renderTools(){
     T.append(el("div",{class:"meta",text:placing?"Предмет у вас в руках: клик или G — поставить, R — повернуть.":"Наведите прицел на предмет и кликните или нажмите G."}));
   }
   renderBrushPick();
+}
+
+/* ---------------- handing over: what arrives ("Передать", see handoff.js and the server's handoff()) ---------------- */
+/* A colour / model / texture another editor sent. Free hands: it is taken at once (a colour becomes the current brush colour and tool Q is on, a texture the brush T,
+   a model is in the hands like after "Поставить"). Busy hands (an existing item being dragged or moved, G/R/S or a gizmo, a window open, a new model still unplaced
+   when a colour or texture arrives): nothing is interrupted, a bar offers "Взять" (key Y); only the newest offer is kept. Nothing is stored anywhere. */
+Handoff.say=toast; $("hoLine").append(Handoff.mountSelect());
+let handIn=null;
+const HAND_FIN={matte:"матовый",satin:"сатин",gloss:"глянец",metal:"металл"};
+function handBusy(h){
+  if(ptr.drag||(placing&&placing.moveId)||(xf&&xf.busy())) return true;
+  if(document.querySelector('[role="dialog"],[role="alertdialog"],#presetsDlg')||!$("welcome").hidden) return true;
+  return !!(placing&&placing.temp&&h.kind!=="model");
+}
+function handText(h){
+  const who=(h.from&&h.from.name)||"Кто-то";
+  if(h.kind==="color") return who+" передал цвет "+h.color.toUpperCase()+(h.finish?" · "+HAND_FIN[h.finish]:"");
+  if(h.kind==="model") return who+" передал мебель «"+(models.get(h.model)?.name||"Модель")+"»";
+  return who+" передал текстуру «"+Tex.nameOf(h.tex)+"»";
+}
+function handBar(h){
+  let b=$("handBar"); if(!h){ b?.remove(); handIn=null; return; }
+  if(!b){ b=el("div",{id:"handBar",class:"panel",role:"status"}); document.body.append(b); }
+  b.textContent="";
+  const who=(h.from&&h.from.name)||"Кто-то", sw=el("span",{class:"hsw"});
+  if(h.kind==="color") sw.style.background=h.color; else sw.hidden=true;
+  b.append(sw,el("span",{class:"htx",text:who+" передал: "+(h.kind==="color"?h.color.toUpperCase()+(h.finish?" · "+HAND_FIN[h.finish]:""):h.kind==="model"?"«"+(models.get(h.model)?.name||"Модель")+"»":"«"+Tex.nameOf(h.tex)+"»")}),
+    el("button",{class:"primary",text:"Взять",title:"Взять (Y)",on:{click:()=>takeHand(h)}}),el("button",{class:"ghost",text:"✕","aria-label":"Отклонить",on:{click:()=>handBar(null)}}));
+}
+function takeHand(h){
+  if(!canWrite||variantView) return;
+  handBar(null);
+  if(h.kind==="color"){
+    const prev={i:brushIdx,c:brush[brushIdx],f:brushFinish,t:tool};
+    brush[brushIdx]=h.color; brushFinish=h.finish||null; saveBrush(); P_addRecent(h.color);
+    if(tool!=="paint") setTool("paint"); else renderTools();
+    toast(handText(h),{text:"Вернуть прежний",fn:()=>{ brushIdx=prev.i; brush[prev.i]=prev.c; brushFinish=prev.f; saveBrush(); if(prev.t!=="paint"){ if(prev.t) { tool=null; setTool(prev.t); } else setTool(null); } else renderTools(); }});
+  } else if(h.kind==="tex"){
+    if(!Tex.exists(h.tex)){ toast("Такой текстуры у вас нет в библиотеке."); return; }
+    const prev={b:JSON.parse(JSON.stringify(texBrush)),t:tool};
+    setBrushFrom(h.tex); if(tool!=="tex") setTool("tex"); else renderTools();
+    toast(handText(h),{text:"Вернуть прежний",fn:()=>{ texBrush=prev.b; saveTexBrush(); if(prev.t!=="tex"){ if(prev.t){ tool=null; setTool(prev.t); } else setTool(null); } else renderTools(); renderLib(); }});
+  } else {
+    if(!models.has(h.model)){ toast("Этой модели нет в вашей библиотеке."); return; }
+    startPlacing({doc:{type:"model",model:h.model,r:0,s:1}});
+    toast(handText(h)+" — поставьте её кликом");
+  }
+}
+function onHandoff(h){
+  if(!canWrite||variantView||!h||typeof h.kind!=="string") return;
+  if(h.kind==="color"){ if(!HEXRE.test(h.color||"")||(h.finish!=null&&!HAND_FIN[h.finish])) return; }
+  else if(h.kind==="model"){ if(typeof h.model!=="string") return; }
+  else if(h.kind==="tex"){ if(!h.tex||typeof h.tex!=="object") return; }
+  else return;
+  if(handBusy(h)){ handIn=h; handBar(h); toast(handText(h)); return; }
+  takeHand(h);
 }
 
 /* ---------------- people (presence over websocket) ---------------- */
@@ -1639,7 +1735,7 @@ let liveIds=new Set();       // items currently driven by somebody else's live g
 function renderPeers(){
   const peers=Sync.peers(); const seen=new Set(), liveNow=new Set();
   for(const p of peers){
-    if(p.sameTab) continue; const pr=p.presence||{}; seen.add(p.peer);
+    if(p.sameTab||p.page==="catalog") continue; const pr=p.presence||{}; seen.add(p.peer);   // somebody in /catalog has no avatar in the scene
     let v=peerViews.get(p.peer);
     const color=HEXRE.test(p.color||"")?p.color:"#888888";
     if(!v||v.color!==color){ if(v){scene.remove(v.group);v.tag.remove();} v={group:avatar(color),tag:el("div",{class:"tag"}),color}; v.tag.style.background=color; document.body.append(v.tag); scene.add(v.group); peerViews.set(p.peer,v); }
@@ -1668,10 +1764,11 @@ function renderPeople(){
   box.append(el("span",{class:"label",text:"Здесь "+peers.length}));
   const order=[...peers].sort((a,b)=>(b.sameTab?1:0)-(a.sameTab?1:0));
   for(const p of order){
-    const chip=el("button",{class:"chip"+(p.sameTab?" me":""),title:p.sameTab?"Это вы. Нажмите, чтобы сменить имя":"Перейти к участнику"});
+    const inCat=p.page==="catalog";
+    const chip=el("button",{class:"chip"+(p.sameTab?" me":""),title:p.sameTab?"Это вы. Нажмите, чтобы сменить имя":inCat?"Сейчас в каталоге моделей":"Перейти к участнику"});
     const d=el("span",{class:"dot"}); d.style.background=HEXRE.test(p.color||"")?p.color:"#888"; chip.append(d);
-    chip.append(document.createTextNode(p.sameTab?(p.name||"Вы")+" (вы)":(p.name||"Гость")));
-    chip.onclick=p.sameTab?renameMe:()=>goTo(p);
+    chip.append(document.createTextNode(p.sameTab?(p.name||"Вы")+" (вы)":(p.name||"Гость")+(inCat?" · в каталоге":"")));
+    chip.onclick=p.sameTab?renameMe:inCat?()=>toast((p.name||"Гость")+" сейчас в каталоге моделей."):()=>goTo(p);
     box.append(chip);
   }
 }
@@ -2014,6 +2111,7 @@ function boot(){
   Sync.on("texture.updated",m=>{ if(validTex(m.doc)&&Tex.library.has(m.id)){ Tex.library.set(m.id,m.doc); libVer++; applyAllPaint(); refreshItemTex(); renderLib(); renderCtx(); renderTools(); ti?.upd(); } });
   Sync.on("texture.removed",m=>{ Tex.library.delete(m.id); Tex.forget(m.id); libVer++; applyAllPaint(); refreshItemTex(); renderLib(); renderCtx(); renderTools(); ti?.upd(); });
   Sync.on("swatches.set",m=>Picker.setProject(m.doc?.colors||[]));
+  Sync.on("handoff",onHandoff);
   const go=()=>Sync.connect();
   if(Sync.profile.name) go();
   else askName("Как вас зовут?","",false).then(n=>{ Sync.setName(n); go(); });
@@ -2022,12 +2120,12 @@ function boot(){
 window.__villa=()=>({modelReady:modelReady.size>0,preview:pv?{az:pv.controls.getAzimuthalAngle(),polar:pv.controls.getPolarAngle(),loaded:!!pv.mv.obj}:null,
   cards:[...cards.keys()],houseV,shownV,mode,items:items.size,geoms:renderer.info.memory.geometries,walkY:walk.pos.y,
   colors:Object.fromEntries([...materials].map(([n,m])=>[n,hexOf(m.mat.color)])),ownCount:meshes.filter(o=>o.userData.ownMat).length,
-  tool,uvTex:[...items.values()].filter(h=>h.texMats&&h.texMats.some(m=>m.userData.mapClone)).length,texLib:Tex.library.size,texMats:houseTex.size,texCache:Tex.cacheSize(),texItems:texItems.size,texBrush});
+  tool,brushColor:brush[brushIdx],brushFinish,placing:placing?{temp:!!placing.temp,model:(placing.doc&&placing.doc.model)||null,moveId:placing.moveId||null}:null,handBar:!!document.getElementById("handBar"),uvTex:[...items.values()].filter(h=>h.texMats&&h.texMats.some(m=>m.userData.mapClone)).length,texLib:Tex.library.size,texMats:houseTex.size,texCache:Tex.cacheSize(),texItems:texItems.size,texBrush});
 /* test hooks (read only): what a mesh wears, and where a world point lands on screen */
 window.__villaTex=()=>({meshes:meshes.map(o=>({box:(b=>[b.min.toArray(),b.max.toArray()])(new THREE.Box3().setFromObject(o)),name:o.name,mat:o.userData.matName,tex:!!(o.material.userData&&o.material.userData.tp),size:o.material.userData?.tp?o.material.userData.tp.tpSize.value.toArray():null,rot:o.material.userData?.tp?o.material.userData.tp.tpRot.value.elements.slice(0,2):null})),
   project:(x,y,z)=>{ const v=new THREE.Vector3(x,y,z).project(camera); const r=renderer.domElement.getBoundingClientRect(); return [r.left+(v.x+1)/2*r.width,r.top+(1-v.y)/2*r.height]; }});
 /* test hooks (read only): the live transform of an item and where a gizmo handle is on screen */
-window.__villaItem=id=>{ const h=items.get(id); if(!h) return null; const o=h.obj; return {doc:h.doc,p:o.position.toArray(),r:[o.rotation.x,o.rotation.y,o.rotation.z],s:o.scale.toArray(),sel:[...selIds],folder:libFolder}; };
+window.__villaItem=id=>{ const h=items.get(id); if(!h) return null; const o=h.obj; return {doc:h.doc,visible:o.visible,p:o.position.toArray(),r:[o.rotation.x,o.rotation.y,o.rotation.z],s:o.scale.toArray(),sel:[...selIds],folder:libFolder}; };
 window.__villaUpq=()=>({items:upq.items().map(i=>({name:i.fileName,rel:i.rel.join("/"),status:i.status,err:i.err||"",wait:i.waitMsg||"",pct:i.pct,note:i.note||"",modelId:i.modelId||null})),...upq.state()});
 window.__villaFolder=()=>libFolder;
 /* test hooks (read only): triangles of a loaded library model, what the E tool would offer, whether the built-in furniture code was fetched */
@@ -2035,6 +2133,7 @@ window.__villaModelTris=async id=>{ const w=await modelCache.get(id); let t=0; w
 window.__villaAddList=()=>addList().map(x=>x.doc.type);
 window.__villaBuiltinLoaded=()=>!!LIB;
 window.__villaMeshes=()=>meshes.map(o=>({name:o.name,mat:o.userData.matName,visible:isVisible(o),cast:o.castShadow,solid:solids.includes(o)}));   // test hook (read only): what the house is made of and what the roof button hides
+window.__villaLevels=()=>levelModel?{view:viewMode,buildings:levelModel.buildings.map(b=>({id:b.id,key:b.key,box:[b.box.x0,b.box.x1,b.box.z0,b.box.z1].map(v=>+v.toFixed(1)),y0:+b.y0.toFixed(2),floors:b.floors.map(v=>+v.toFixed(2)),planes:b.planes.map(v=>+v.toFixed(2)),n:b.n,top:b.top==null?null:+b.top.toFixed(2)})),meshes:levelModel.list.map(([o,lv])=>({name:o.name,b:lv.b,l:lv.l,visible:isVisible(o)})),sliced:levelModel.pieces.length,log:Levels.log}:null;   // test hook (read only): buildings, their floors and the level of every mesh
 window.__villaWalkAim=(x,z,yaw,pitch)=>{ walk.pos.set(x,walk.pos.y,z); walk.yaw=yaw; walk.pitch=pitch==null?-0.1:pitch; };
 window.__villaCrosshairClick=()=>clickSelect(true);   // what a click does while the pointer is locked in Walk
 window.__villaPick=(x,y)=>{ const r=renderer.domElement.getBoundingClientRect(); ndc.set((x-r.left)/r.width*2-1,-((y-r.top)/r.height)*2+1); const h=pickAt(false); return h?{name:h.object.name,mat:h.object.userData.matName||null,item:itemIdOf(h.object),dist:h.distance}:null; };
@@ -2059,7 +2158,7 @@ xf=Xform.create({
 });
 vid=Video.create({
   THREE,el,toast,Sync,isTouch,renderer,camera,orbit,scene,
-  solids:()=>solids, getRoof:()=>roofShown, setRoof:v=>setRoof(v),
+  solids:()=>solids, getRoof:()=>viewMode, setRoof:v=>setRoof(v),
   /* nothing of the interface may be in the picture: no selection frames, no gizmo, no half-made operation, no avatars */
   clean:()=>{ select(null); if(xf) xf.cancel(); if(placing) cancelPlacing(); if(xf) xf.frame(); },
   suspend:on=>{ videoBusy=on; },
@@ -2075,7 +2174,7 @@ vid=Video.create({
   goTo:pt=>{
     if(mode==="walk"){ walk.pos.set(pt.p[0],pt.p[1],pt.p[2]); const d=new THREE.Vector3(pt.t[0]-pt.p[0],pt.t[1]-pt.p[1],pt.t[2]-pt.p[2]); walk.yaw=Math.atan2(-d.x,-d.z); walk.pitch=Math.max(-1.45,Math.min(1.45,Math.asin(d.y/(d.length()||1)))); }
     else { camera.position.set(pt.p[0],pt.p[1],pt.p[2]); orbit.target.set(pt.t[0],pt.t[1],pt.t[2]); orbit.update(); }
-    setRoof(!!pt.roof);
+    setRoof(!!pt.roof);   // a point remembers only whether the roof shows (roof: false = the roofs hidden); old routes read as before
   },
 });
 window.__video=vid;window.__enterVariant=enterVariant; window.__itemCount=()=>items.size;   // test hooks
