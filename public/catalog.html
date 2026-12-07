@@ -121,7 +121,7 @@ main.open{grid-template-columns:240px minmax(0,1fr) minmax(360px,440px)}
 .pk-fam .sw,.pk-shades .sw,.pk-list .sw{width:22px;height:22px;aspect-ratio:auto;flex:none}
 .pk-fin{flex-wrap:wrap}.pk-fin button{flex:1;padding:4px 6px;font-size:12px;min-height:28px}
 .pk-fin button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
-@media (max-width:760px),(pointer:coarse){ .ho-btn,.ho-sel select,#selLang{min-height:44px} .ho-btn.big{min-height:48px} #bColor{min-height:44px} }
+@media (max-width:760px),(pointer:coarse){ .ho-btn,.ho-sel select{min-height:44px} .ho-btn.big{min-height:48px} #bColor{min-height:44px} }
 @media (max-width:760px){
   main,main.open{grid-template-columns:minmax(0,1fr)}
   #bTree{display:inline-block}
@@ -140,7 +140,7 @@ main.open{grid-template-columns:240px minmax(0,1fr) minmax(360px,440px)}
   <h1>Каталог моделей</h1>
   <button id="bTree" class="ghost" aria-expanded="false" aria-controls="tree">Папки</button>
   <input id="q" type="search" placeholder="Название или номер (№12)" aria-label="Поиск по названию или номеру" autocomplete="off">
-  <select id="selLang" aria-label="Language" title="Язык / Language / ภาษา"><option value="ru">Рус</option><option value="en">Eng</option><option value="th">ไทย</option></select>
+  <button id="bLang" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Language / Язык / ภาษา" title="Language / Язык / ภาษา"></button>
   <select id="sort" aria-label="Сортировка"><option value="new">Новые</option><option value="name">По названию</option><option value="num">По номеру</option></select>
   <button id="bPick" aria-pressed="false" title="Показать отмеченные модели из всех папок">Только выбранные</button>
   <select id="presetSel" aria-label="Вариант расстановки" title="Картинки моделей, которые стоят в этом варианте"><option value="current">Текущая расстановка</option></select>

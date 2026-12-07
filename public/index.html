@@ -74,7 +74,7 @@ button[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--acc
 #handBar .hsw{width:22px;height:22px;border-radius:6px;border:1px solid var(--line);flex:none}
 #handBar .htx{min-width:0;overflow-wrap:anywhere;font-size:13px}
 .toast-act{margin-left:8px;min-height:30px}
-#selLang,#selView{height:32px;border:1px solid var(--line);border-radius:8px;background:var(--panel-solid);padding:0 4px;color:inherit;font:inherit}
+#selView{height:32px;border:1px solid var(--line);border-radius:8px;background:var(--panel-solid);padding:0 4px;color:inherit;font:inherit}
 @media (max-width:720px),(pointer:coarse){ .ho-btn,.ho-btn.inline,.ho-sel select,.toast-act,#handBar button{min-height:44px} #handBar{bottom:calc(150px + env(safe-area-inset-bottom,0px))} }
 .card-main{display:flex;flex-direction:column;align-items:stretch;gap:2px;text-align:left;padding:5px 5px 6px;height:auto;width:100%;min-width:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .card-main:disabled{opacity:1;cursor:default}
@@ -307,7 +307,7 @@ body.dragging{cursor:grabbing;user-select:none;-webkit-user-select:none}
   #top h1{display:none}
   #top>*{flex:none}
   #top button{padding-left:10px;padding-right:10px;white-space:nowrap}
-  #bGhost,#selLang,#selView,#bCenter{min-height:44px}
+  #bGhost,#selView,#bCenter{min-height:44px}
   #people{top:calc(62px + env(safe-area-inset-top,0px));left:12px;right:auto;max-width:calc(100vw - 24px)}
   #hint{font-size:12px}
   #banner{top:calc(110px + env(safe-area-inset-top,0px))}
@@ -403,7 +403,7 @@ body.variant-view #videoPanel{top:calc(90px + env(safe-area-inset-top,0px))}
 
 <div id="top" class="panel">
   <h1>Вилла Sunset Beach</h1>
-  <select id="selLang" aria-label="Language" title="Язык / Language / ภาษา"><option value="ru">Рус</option><option value="en">Eng</option><option value="th">ไทย</option></select>
+  <button id="bLang" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Language / Язык / ภาษา" title="Language / Язык / ภาษา"></button>
   <div class="seg" role="group" aria-label="Режим">
     <button id="mOrbit" aria-pressed="true">Обзор</button>
     <button id="mWalk" aria-pressed="false">Прогулка</button>
