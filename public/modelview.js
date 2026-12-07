@@ -49,8 +49,8 @@ const servedSize = m => !m ? 0 : (m.liteFile && !m.useOrig ? m.sizeLite : (m.siz
 const loadFresh = (m, onProg) => loadGltfProgress(Env.url("/uploads/") + m.file, onProg || null, servedSize(m)).then(g => normalizeModel(g.scene));
 
 /* ---------------- words ---------------- */
-const fmtDims = d => d ? d.join("×") + " мм" : "— мм";
-const fmtSize = b => b < 1048576 ? Math.max(1, Math.round((b || 0) / 1024)) + " КБ" : (b / 1048576).toFixed(1) + " МБ";
+const fmtDims = d => d ? d.join("×") + _t(" мм") : _t("— мм");
+const fmtSize = b => b < 1048576 ? Math.max(1, Math.round((b || 0) / 1024)) + _t(" КБ") : (b / 1048576).toFixed(1) + _t(" МБ");
 const mmOf = sz => [Math.round(sz.x * 1000), Math.round(sz.z * 1000), Math.round(sz.y * 1000)];
 const thumbSrc = m => m.thumb ? Env.url("/uploads/") + m.thumb + "?t=" + (m.thumbAt || 0) : null;
 /* "№12"; nothing for a model without a number */
@@ -63,7 +63,7 @@ const numQuery = q => { const m = /^\s*(?:#|№|n|no\.?|nº)?\s*(\d{1,6})\s*$/i.
    and the models with 12 in their name */
 function matches(m, q) {
   q = String(q || "").trim().toLowerCase(); if (!q) return true;
-  const name = String(m.name || "Модель").toLowerCase(), n = numQuery(q);
+  const name = String(m.name || _t("Модель")).toLowerCase(), n = numQuery(q);
   return n !== null ? m.num === n || name.includes(String(n)) : name.includes(q);
 }
 
@@ -74,7 +74,7 @@ function matches(m, q) {
 function mount(view, load, opts = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.outputEncoding = THREE.sRGBEncoding; renderer.setClearColor(0, 0);
   const cam = new THREE.PerspectiveCamera(35, 1, 0.01, 500), cv = renderer.domElement;
-  cv.className = opts.canvasClass || "pv-cv"; cv.setAttribute("aria-label", "3D-предпросмотр");
+  cv.className = opts.canvasClass || "pv-cv"; cv.setAttribute("aria-label", _t("3D-предпросмотр"));
   const m = { renderer, cam, canvas: cv, controls: null, st: null, obj: null, raf: 0, dead: false };
   const fit = () => { const w = view.clientWidth, h = view.clientHeight; if (w && h) { renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); } };
   const ro = new ResizeObserver(fit); ro.observe(view);
@@ -92,10 +92,10 @@ function mount(view, load, opts = {}) {
   m.setBackground = css => { view.style.background = css || ""; };
   m.show = async fn => {
     const t = ++token; release();
-    const note = document.createElement("div"); note.className = "pv-load"; note.textContent = "Загружаю модель…"; view.textContent = ""; view.append(note);
+    const note = document.createElement("div"); note.className = "pv-load"; note.textContent = _t("Загружаю модель…"); view.textContent = ""; view.append(note);
     let obj;
     try { obj = await fn(); }
-    catch (e) { console.warn(e); if (t === token && !m.dead) { note.textContent = "Не удалось загрузить модель."; opts.onError && opts.onError(e); } return; }
+    catch (e) { console.warn(e); if (t === token && !m.dead) { note.textContent = _t("Не удалось загрузить модель."); opts.onError && opts.onError(e); } return; }
     if (t !== token || m.dead) { Thumbs.disposeObject(obj); return; }
     m.obj = obj; m.st = Thumbs.stage(obj);
     m.resetView(); view.textContent = ""; view.append(cv); fit();

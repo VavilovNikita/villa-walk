@@ -8,37 +8,37 @@ const T = THREE, DEG = Math.PI / 180;
 const AX = { x: new T.Vector3(1, 0, 0), y: new T.Vector3(0, 0, -1), z: new T.Vector3(0, 1, 0) };   // UI axes in three's coordinates
 const COL = { x: 0xe5483a, y: 0x6ab04c, z: 0x3b7dd8 };
 const IDX = { x: 0, y: 2, z: 1 };                                                                  // UI axis -> index of x,y,z in three's frame
-const NAME = { G: "Перемещение", R: "Вращение", S: "Масштаб" };
+const NAME = { G: _t("Перемещение"), R: _t("Вращение"), S: _t("Масштаб") };
 const clampS = v => { const a = Math.min(100, Math.max(0.01, Math.abs(v))); return v < 0 ? -a : a; };
 const rnd = (v, k = 1e6) => Math.round(v * k) / k;
 const fmt = (v, d = 1) => String(Math.round(v * 10 ** d) / 10 ** d);
 
 const KEYS = [
-  ["Обзор, предмет выбран", ""],
-  ["G · R · S", "переместить · вращать · масштабировать (как в Blender)"],
-  ["X · Y · Z", "во время операции: ось; повтор — локальная ось, ещё раз — снять"],
-  ["Shift+X/Y/Z", "исключить ось (плоскость)"],
-  ["число, Enter", "точное значение: G Z 500 — на 500 мм вверх, R Z 45, S 1.2; «−» и Backspace работают"],
-  ["Ctrl · Shift", "привязка (10 мм, 15°, 0,1) · точный режим (в 10 раз медленнее)"],
-  ["ЛКМ / Enter · ПКМ / Esc", "применить · отменить"],
-  ["Alt+G · Alt+R · Alt+S", "сбросить высоту на пол · поворот · масштаб"],
-  ["Shift+D", "дублировать и сразу перемещать копию"],
-  ["End", "положить на ближайшую поверхность под предметом"],
-  ["PageUp · PageDown", "поднять · опустить на 50 мм (Shift — 10 мм), в обоих режимах"],
-  ["Shift+клик · B", "добавить в выделение · рамка выделения"],
-  ["Ctrl+A · Alt+A", "выделить все · снять выделение"],
-  ["X · Delete", "удалить выделенное"],
-  ["Ctrl+Z", "отменить (одна операция — один шаг)"],
-  ["Обзор: камера", ""],
-  ["Колесо", "приблизить к курсору (вплотную камера едет вперёд и берёт центр с собой)"],
-  ["ПКМ · двойной клик", "сдвинуть по земле · поставить центр вращения на стену, пол или предмет (метка на секунду; стоит, пока не сдвинете)"],
-  ["Телефон", "двойной тап или кнопка «Центр», затем тап по сцене"],
-  ["Прогулка", ""],
-  ["G · R", "взять в руки · повернуть на 90°"],
-  ["Гизмо", "у выбранного предмета те же ручки, что в «Обзоре» (кнопки в панели предмета). Мышь свободна (Esc) или телефон — тяните ручку"],
-  ["Гизмо, мышь захвачена", "наведите прицел на ручку (она светится), нажмите и ведите мышью: взгляд стоит, WASD не работают; отпустить — применить, Esc — отменить"],
-  ["Tab", "фокус на выбранном предмете (Обзор), повторно — назад в прогулку"],
-  ["N", "прогулка: сквозь стены вкл/выкл (пол остаётся; запоминается на этом устройстве)"],
+  [_t("Обзор, предмет выбран"), ""],
+  ["G · R · S", _t("переместить · вращать · масштабировать (как в Blender)")],
+  ["X · Y · Z", _t("во время операции: ось; повтор — локальная ось, ещё раз — снять")],
+  ["Shift+X/Y/Z", _t("исключить ось (плоскость)")],
+  [_t("число, Enter"), _t("точное значение: G Z 500 — на 500 мм вверх, R Z 45, S 1.2; «−» и Backspace работают")],
+  ["Ctrl · Shift", _t("привязка (10 мм, 15°, 0,1) · точный режим (в 10 раз медленнее)")],
+  [_t("ЛКМ / Enter · ПКМ / Esc"), _t("применить · отменить")],
+  ["Alt+G · Alt+R · Alt+S", _t("сбросить высоту на пол · поворот · масштаб")],
+  ["Shift+D", _t("дублировать и сразу перемещать копию")],
+  ["End", _t("положить на ближайшую поверхность под предметом")],
+  ["PageUp · PageDown", _t("поднять · опустить на 50 мм (Shift — 10 мм), в обоих режимах")],
+  [_t("Shift+клик · B"), _t("добавить в выделение · рамка выделения")],
+  ["Ctrl+A · Alt+A", _t("выделить все · снять выделение")],
+  ["X · Delete", _t("удалить выделенное")],
+  ["Ctrl+Z", _t("отменить (одна операция — один шаг)")],
+  [_t("Обзор: камера"), ""],
+  [_t("Колесо"), _t("приблизить к курсору (вплотную камера едет вперёд и берёт центр с собой)")],
+  [_t("ПКМ · двойной клик"), _t("сдвинуть по земле · поставить центр вращения на стену, пол или предмет (метка на секунду; стоит, пока не сдвинете)")],
+  [_t("Телефон"), _t("двойной тап или кнопка «Центр», затем тап по сцене")],
+  [_t("Прогулка"), ""],
+  ["G · R", _t("взять в руки · повернуть на 90°")],
+  [_t("Гизмо"), _t("у выбранного предмета те же ручки, что в «Обзоре» (кнопки в панели предмета). Мышь свободна (Esc) или телефон — тяните ручку")],
+  [_t("Гизмо, мышь захвачена"), _t("наведите прицел на ручку (она светится), нажмите и ведите мышью: взгляд стоит, WASD не работают; отпустить — применить, Esc — отменить")],
+  ["Tab", _t("фокус на выбранном предмете (Обзор), повторно — назад в прогулку")],
+  ["N", _t("прогулка: сквозь стены вкл/выкл (пол остаётся; запоминается на этом устройстве)")],
 ];
 
 function create(api) {
@@ -117,7 +117,7 @@ function create(api) {
   const bar = el("div", { id: "opBar", class: "panel", hidden: "", role: "status" }), barStat = el("b", { class: "mono" }), barHelp = el("span", { class: "meta" });
   bar.append(barStat, barHelp); document.body.append(bar);
   const tag = el("div", { id: "opTag", class: "mono", hidden: "" }); document.body.append(tag);
-  const HELP = "X/Y/Z — ось · Shift+X/Y/Z — без оси · Ctrl — привязка · Shift — точно · Enter — применить · Esc — отмена";
+  const HELP = _t("X/Y/Z — ось · Shift+X/Y/Z — без оси · Ctrl — привязка · Shift — точно · Enter — применить · Esc — отмена");
   function showBar(on) { bar.hidden = !on; $hint().hidden = on; tag.hidden = !on; }
   const $hint = () => document.getElementById("hint");
 
@@ -172,7 +172,7 @@ function create(api) {
     if (!op) return;
     const o = op, a = o.axis, sess = o.sess, n = parseNum(o.num), d = {};
     let val = "";
-    const lbl = NAME[o.kind] + (a ? (o.kind !== "R" && a.excl ? " ⊥" : " ") + a.a.toUpperCase() + (a.local ? " (локальная)" : "") : (o.kind === "R" ? " Z" : ""));
+    const lbl = NAME[o.kind] + (a ? (o.kind !== "R" && a.excl ? " ⊥" : " ") + a.a.toUpperCase() + (a.local ? _t(" (локальная)") : "") : (o.kind === "R" ? " Z" : ""));
     if (o.kind === "G") {
       let t = new T.Vector3();
       if (n !== null) { const v = n / 1000; if (!a) t.copy(AX.x).multiplyScalar(v); else if (!a.excl) t.copy(axisDir(a.a, a.local)).multiplyScalar(v); else for (const k of ["x", "y", "z"]) if (k !== a.a) t.addScaledVector(axisDir(k, a.local), v); }
@@ -184,7 +184,7 @@ function create(api) {
         else { const u = toUI(t).map(v => Math.round(v / 0.01) * 0.01); t.set(u[0], u[2], -u[1]); }
       }
       d.t = t; const u = toUI(t).map(v => Math.round(v * 1000));
-      val = n !== null ? o.num + " мм" : a && !a.excl ? fmt((a.local ? t.dot(axisDir(a.a, true)) : toUI(t)[["x", "y", "z"].indexOf(a.a)]) * 1000, 0) + " мм" : "ΔX " + u[0] + "  ΔY " + u[1] + "  ΔZ " + u[2] + " мм";
+      val = n !== null ? o.num + _t(" мм") : a && !a.excl ? fmt((a.local ? t.dot(axisDir(a.a, true)) : toUI(t)[["x", "y", "z"].indexOf(a.a)]) * 1000, 0) + _t(" мм") : "ΔX " + u[0] + "  ΔY " + u[1] + "  ΔZ " + u[2] + _t(" мм");
     } else if (o.kind === "R") {
       let ang = n !== null ? n * DEG : o.acc.ang;
       if (n === null && snapping()) ang = Math.round(ang / (15 * DEG)) * 15 * DEG;
@@ -200,7 +200,7 @@ function create(api) {
       val = n !== null ? o.num : fmt(f, 3);
     }
     apply(sess, d);
-    barStat.textContent = lbl + ": " + val; barHelp.textContent = HELP + (o.kind === "G" && n !== null && !a ? " · число без оси идёт по X" : "");
+    barStat.textContent = lbl + ": " + val; barHelp.textContent = HELP + (o.kind === "G" && n !== null && !a ? _t(" · число без оси идёт по X") : "");
     tag.textContent = val; tag.style.left = (ptr.x + 16) + "px"; tag.style.top = (ptr.y + 16) + "px";
     api.sendPresence(); api.refreshHl();
   }
@@ -255,9 +255,9 @@ function create(api) {
   function putOnFloor(all = true) {
     const list = ids(); if (!list.length) return;
     const dy = dropDistance(list, all);
-    if (Math.abs(dy) < 1e-4) { api.toast("Уже стоит на поверхности."); return; }
+    if (Math.abs(dy) < 1e-4) { api.toast(_t("Уже стоит на поверхности.")); return; }
     commitDocs(list.map(id => { const d = items.get(id).doc; return [id, Object.assign({}, d, { y: rnd(d.y - dy) })]; }), "floor");
-    api.toast("Положено на " + (all ? "поверхность" : "пол") + (dy > 0 ? ": ниже на " + Math.round(dy * 1000) + " мм" : ": выше на " + Math.round(-dy * 1000) + " мм"));
+    api.toast(_t("Положено на ") + (all ? _t("поверхность") : _t("пол")) + (dy > 0 ? _t(": ниже на ") + Math.round(dy * 1000) + _t(" мм") : _t(": выше на ") + Math.round(-dy * 1000) + _t(" мм")));
   }
   const mapDocs = fn => { const list = ids(); commitDocs(list.map(id => [id, Object.assign({}, items.get(id).doc, fn(items.get(id).doc))])); };
   const resetRot = () => mapDocs(() => ({ rx: 0, ry: 0, rz: 0 }));
@@ -278,11 +278,11 @@ function create(api) {
   }
 
   /* ---------------- selection helpers ---------------- */
-  function selectAll() { const all = [...items.keys()]; if (!all.length) { api.toast("В сцене нет предметов."); return; } api.selectItems(all); api.toast("Выбрано предметов: " + all.length); }
+  function selectAll() { const all = [...items.keys()]; if (!all.length) { api.toast(_t("В сцене нет предметов.")); return; } api.selectItems(all); api.toast(_t("Выбрано предметов: ") + all.length); }
   function deleteSelection() {
     const list = ids(); if (!list.length) return false;
     api.pushUndo({ t: "multi", ops: list.map(id => ({ id, prev: items.get(id).doc })) });
-    api.removeMany(list); api.toast("Удалено" + (list.length > 1 ? ": " + list.length : "") + ". Ctrl+Z — вернуть."); return true;
+    api.removeMany(list); api.toast(_t("Удалено") + (list.length > 1 ? ": " + list.length : "") + _t(". Ctrl+Z — вернуть.")); return true;
   }
   function duplicateSelection() {
     const list = ids(); if (!list.length) return;
@@ -295,7 +295,7 @@ function create(api) {
   const boxEl = el("div", { id: "boxSel", hidden: "" }); document.body.append(boxEl);
   function startBox() {
     if (api.mode() !== "orbit" || !api.canWrite() || op) return;
-    box = { drag: false }; orbit.enabled = false; api.toast("Рамка: протяните мышью по сцене. Shift — добавить к выделению. Esc — отмена.");
+    box = { drag: false }; orbit.enabled = false; api.toast(_t("Рамка: протяните мышью по сцене. Shift — добавить к выделению. Esc — отмена."));
   }
   function endBox() { box = null; boxEl.hidden = true; orbit.enabled = api.mode() === "orbit"; }
   function boxPick(x0, y0, x1, y1, add) {
@@ -313,7 +313,7 @@ function create(api) {
     }
     const all = add ? [...new Set([...ids(), ...hit])] : hit;
     api.selectItems(all);
-    if (!hit.length && !add) api.toast("В рамку ничего не попало.");
+    if (!hit.length && !add) api.toast(_t("В рамку ничего не попало."));
   }
 
   /* ---------------- gizmo ---------------- */
@@ -388,7 +388,7 @@ function create(api) {
 
   /* ---------------- focus (Tab) ---------------- */
   function focusSelection() {
-    const list = ids(); if (!list.length) { api.toast("Выберите предмет, на который навести камеру."); return; }
+    const list = ids(); if (!list.length) { api.toast(_t("Выберите предмет, на который навести камеру.")); return; }
     const b = worldBox(list), c = b.getCenter(new T.Vector3()), sz = b.getSize(new T.Vector3());
     const dir = camera.position.clone().sub(c); dir.y = Math.max(dir.y, 0.35 * dir.length()); if (dir.lengthSq() < 1e-6) dir.set(1, 1, 1); dir.normalize();
     const dist = Math.max(2.6, sz.length() * 1.8);
@@ -396,7 +396,7 @@ function create(api) {
   }
   function tab() {
     if (!api.canWrite()) return;
-    if (api.mode() === "walk") { if (!ids().length) { api.toast("Выберите предмет (клик), затем Tab."); return; } ret = api.walkState(); api.switching(true); api.setMode("orbit"); api.switching(false); focusSelection(); }
+    if (api.mode() === "walk") { if (!ids().length) { api.toast(_t("Выберите предмет (клик), затем Tab.")); return; } ret = api.walkState(); api.switching(true); api.setMode("orbit"); api.switching(false); focusSelection(); }
     else if (ret) { const r = ret; ret = null; api.switching(true); api.setMode("walk"); api.switching(false); api.restoreWalk(r); }
     else focusSelection();
   }
@@ -407,8 +407,8 @@ function create(api) {
     if (help && force !== true) { help.remove(); help = null; return; }
     if (help) return;
     const rows = KEYS.map(([k, d]) => d ? el("div", { class: "kh-row" }, el("kbd", { text: k }), el("span", { text: d })) : el("div", { class: "kh-h", text: k }));
-    help = el("div", { class: "pv-back", id: "keysHelp" }, el("div", { class: "panel pv-dlg kh", role: "dialog", "aria-modal": "true", "aria-label": "Клавиши" },
-      el("div", { class: "pv-head" }, el("h2", { text: "Клавиши" }), el("button", { class: "ghost", text: "✕", "aria-label": "Закрыть", on: { click: () => toggleHelp() } })), ...rows));
+    help = el("div", { class: "pv-back", id: "keysHelp" }, el("div", { class: "panel pv-dlg kh", role: "dialog", "aria-modal": "true", "aria-label": _t("Клавиши") },
+      el("div", { class: "pv-head" }, el("h2", { text: _t("Клавиши") }), el("button", { class: "ghost", text: "✕", "aria-label": _t("Закрыть"), on: { click: () => toggleHelp() } })), ...rows));
     help.addEventListener("pointerdown", e => { if (e.target === help) toggleHelp(); });
     document.body.append(help);
   }
@@ -489,17 +489,17 @@ function create(api) {
     o.position.copy(p); o.quaternion.copy(q); o.scale.copy(s); o.updateMatrixWorld(true); return v;
   }
   function gizmoControls() {
-    const seg = el("div", { class: "seg", role: "group", "aria-label": "Гизмо" });
-    for (const [m, l] of [["off", "Нет"], ["translate", "Перемещение"], ["rotate", "Вращение"], ["scale", "Масштаб"]])
-      seg.append(el("button", { text: l, "aria-pressed": String(gizMode === m), title: m === "off" ? "Скрыть гизмо" : l, on: { click: () => setGizmo(m) } }));
-    const sp = el("div", { class: "seg", role: "group", "aria-label": "Система координат" });
-    for (const [m, l] of [["world", "Глобально"], ["local", "Локально"]]) sp.append(el("button", { text: l, "aria-pressed": String(gizSpace === m), on: { click: () => setGizmo(null, m) } }));
-    const sn = el("label", { class: "xf-chk" }, el("input", { type: "checkbox", on: { change: e => { snapOn = e.target.checked; applySnap(); } } }), el("span", { text: "Привязка (10 мм · 15° · 0,1)" })); sn.firstChild.checked = snapOn;
-    return el("div", { class: "xf-giz" }, el("span", { class: "label", text: "Гизмо" }), seg, sp, sn);
+    const seg = el("div", { class: "seg", role: "group", "aria-label": _t("Гизмо") });
+    for (const [m, l] of [["off", _t("Нет")], ["translate", _t("Перемещение")], ["rotate", _t("Вращение")], ["scale", _t("Масштаб")]])
+      seg.append(el("button", { text: l, "aria-pressed": String(gizMode === m), title: m === "off" ? _t("Скрыть гизмо") : l, on: { click: () => setGizmo(m) } }));
+    const sp = el("div", { class: "seg", role: "group", "aria-label": _t("Система координат") });
+    for (const [m, l] of [["world", _t("Глобально")], ["local", _t("Локально")]]) sp.append(el("button", { text: l, "aria-pressed": String(gizSpace === m), on: { click: () => setGizmo(null, m) } }));
+    const sn = el("label", { class: "xf-chk" }, el("input", { type: "checkbox", on: { change: e => { snapOn = e.target.checked; applySnap(); } } }), el("span", { text: _t("Привязка (10 мм · 15° · 0,1)") })); sn.firstChild.checked = snapOn;
+    return el("div", { class: "xf-giz" }, el("span", { class: "label", text: _t("Гизмо") }), seg, sp, sn);
   }
   /* one numeric field; getV() -> value shown, setV(value) saves it; wheel over it changes it (Ctrl — a bigger step) */
   function field(label, step, big, getV, setV, digits = 1, byMagnitude = false) {
-    const i = el("input", { type: "number", step: String(step), "aria-label": label, title: label + ": колесо мыши меняет значение, с Ctrl — крупнее" });
+    const i = el("input", { type: "number", step: String(step), "aria-label": label, title: label + _t(": колесо мыши меняет значение, с Ctrl — крупнее") });
     const show = force => { if (force || document.activeElement !== i) i.value = String(fmt(getV(), digits)); };
     i.addEventListener("change", () => { const v = parseFloat(i.value); if (Number.isFinite(v)) setV(v); show(true); });
     i.addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Enter") i.blur(); });
@@ -517,30 +517,30 @@ function create(api) {
     const rotUI = [d => d.rx / DEG, d => -d.rz / DEG, d => d.ry / DEG];
     const rotSet = [(d, v) => ({ rx: v * DEG }), (d, v) => ({ rz: -v * DEG }), (d, v) => ({ ry: v * DEG })];
     const sKey = ["sx", "sz", "sy"];
-    const lockBtn = el("button", { class: "xf-lock", "aria-pressed": String(lockProp), title: "Сохранять пропорции", "aria-label": "Сохранять пропорции", text: "🔒", on: { click: () => { lockProp = !lockProp; lockBtn.setAttribute("aria-pressed", String(lockProp)); lockBtn.textContent = lockProp ? "🔒" : "🔓"; } } });
+    const lockBtn = el("button", { class: "xf-lock", "aria-pressed": String(lockProp), title: _t("Сохранять пропорции"), "aria-label": _t("Сохранять пропорции"), text: "🔒", on: { click: () => { lockProp = !lockProp; lockBtn.setAttribute("aria-pressed", String(lockProp)); lockBtn.textContent = lockProp ? "🔒" : "🔓"; } } });
     lockBtn.textContent = lockProp ? "🔒" : "🔓";
     const scaleTo = (k, v) => { const d = cur(), old = Math.abs(d[k]) || 1, nv = clampS(v) * (d[k] < 0 ? -1 : 1) * (v < 0 ? -1 : 1); if (!lockProp) return { [k]: nv }; const f = Math.abs(nv) / old; return { sx: clampS(d.sx * f), sy: clampS(d.sy * f), sz: clampS(d.sz * f) }; };
     const box = el("div", { class: "xf" });
     box.append(
-      row("Позиция, мм (Z — высота)", g => axes.forEach((a, n) => { const f = field("Позиция " + a + ", мм", 10, 100, () => posUI[n](cur()), (v, how) => edit(posSet[n](cur(), v), how)); f.name = a; add(g, f); })),
-      row("Поворот, °", g => axes.forEach((a, n) => { const f = field("Поворот " + a + ", °", 5, 15, () => rotUI[n](cur()), (v, how) => edit(rotSet[n](cur(), v), how)); f.name = a; add(g, f); })),
-      row("Масштаб", g => { axes.forEach((a, n) => { const f = field("Масштаб " + a, 0.05, 0.25, () => cur()[sKey[n]], (v, how) => edit(scaleTo(sKey[n], v), how), 3, true); f.name = a; add(g, f); }); g.append(lockBtn); }),
-      row("Габариты Ш × Г × В, мм", g => { ["Ш", "Г", "В"].forEach((a, n) => { const k = sKey[n], ax = [0, 2, 1][n];
-        const f = field("Габарит " + a + ", мм", 10, 100, () => localSize(it0().obj).getComponent(ax) * Math.abs(cur()[k]) * 1000, (v, how) => { const L = localSize(it0().obj).getComponent(ax); if (L > 1e-6 && v > 0) edit(scaleTo(k, v / 1000 / L), how); else f.show(); }, 0); f.name = a; add(g, f); }); }));
+      row(_t("Позиция, мм (Z — высота)"), g => axes.forEach((a, n) => { const f = field(_t("Позиция ") + a + _t(", мм"), 10, 100, () => posUI[n](cur()), (v, how) => edit(posSet[n](cur(), v), how)); f.name = a; add(g, f); })),
+      row(_t("Поворот, °"), g => axes.forEach((a, n) => { const f = field(_t("Поворот ") + a + ", °", 5, 15, () => rotUI[n](cur()), (v, how) => edit(rotSet[n](cur(), v), how)); f.name = a; add(g, f); })),
+      row(_t("Масштаб"), g => { axes.forEach((a, n) => { const f = field(_t("Масштаб ") + a, 0.05, 0.25, () => cur()[sKey[n]], (v, how) => edit(scaleTo(sKey[n], v), how), 3, true); f.name = a; add(g, f); }); g.append(lockBtn); }),
+      row(_t("Габариты Ш × Г × В, мм"), g => { [_t("Ш"), _t("Г"), _t("В")].forEach((a, n) => { const k = sKey[n], ax = [0, 2, 1][n];
+        const f = field(_t("Габарит ") + a + _t(", мм"), 10, 100, () => localSize(it0().obj).getComponent(ax) * Math.abs(cur()[k]) * 1000, (v, how) => { const L = localSize(it0().obj).getComponent(ax); if (L > 1e-6 && v > 0) edit(scaleTo(k, v / 1000 / L), how); else f.show(); }, 0); f.name = a; add(g, f); }); }));
     const btns = el("div", { class: "row xf-btns" },
-      el("button", { text: "Положить на пол", title: "End", on: { click: () => putOnFloor(true) } }),
-      el("button", { text: "Сбросить поворот", title: "Alt+R", on: { click: resetRot } }),
-      el("button", { text: "Сбросить масштаб", title: "Alt+S", on: { click: resetScale } }),
-      el("button", { text: "Отразить X", on: { click: () => mirror("x") } }),
-      el("button", { text: "Отразить Y", on: { click: () => mirror("z") } }));
+      el("button", { text: _t("Положить на пол"), title: "End", on: { click: () => putOnFloor(true) } }),
+      el("button", { text: _t("Сбросить поворот"), title: "Alt+R", on: { click: resetRot } }),
+      el("button", { text: _t("Сбросить масштаб"), title: "Alt+S", on: { click: resetScale } }),
+      el("button", { text: _t("Отразить X"), on: { click: () => mirror("x") } }),
+      el("button", { text: _t("Отразить Y"), on: { click: () => mirror("z") } }));
     box.append(btns);
     return { el: box, update() { if (!items.has(id)) return; fs.forEach(f => f.show()); } };
   }
   function groupPanel() {
     const n = ids().length, box = el("div", { class: "xf" });
-    box.append(el("div", { class: "meta", text: "Операции G / R / S, гизмо и удаление работают для всей группы вокруг общего центра. Shift+клик — добавить или убрать предмет." }),
-      el("div", { class: "row xf-btns" }, el("button", { text: "Положить на пол", title: "End", on: { click: () => putOnFloor(true) } }),
-        el("button", { text: "Сбросить поворот", on: { click: resetRot } }), el("button", { text: "Сбросить масштаб", on: { click: resetScale } })));
+    box.append(el("div", { class: "meta", text: _t("Операции G / R / S, гизмо и удаление работают для всей группы вокруг общего центра. Shift+клик — добавить или убрать предмет.") }),
+      el("div", { class: "row xf-btns" }, el("button", { text: _t("Положить на пол"), title: "End", on: { click: () => putOnFloor(true) } }),
+        el("button", { text: _t("Сбросить поворот"), on: { click: resetRot } }), el("button", { text: _t("Сбросить масштаб"), on: { click: resetScale } })));
     return { el: box, count: n };
   }
 

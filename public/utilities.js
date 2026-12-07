@@ -13,24 +13,24 @@ const BACKDROP = 0x1b2a33;   // behind the see-through house instead of the sky:
 /* the ground and the paving, by the names the viewer sees (GLTFLoader turns spaces of a node name into "_") */
 const GROUND = /^(?:Участок_газон|Окрестности|Соседние_участки|Пол_зона_ресторана|Терр2_|Вилла_\d+_двор)|[Дд]орожк|[Гг]азон/;
 const NETS = {
-  water: { name: "Водопровод", color: 0x1f8fff, light: 0x7cc0ff },
-  sewer: { name: "Канализация", color: 0xc4691c, light: 0xe8a566 },
-  storm: { name: "Ливнёвка", color: 0x10cfc0, light: 0x8cf0e6 },
+  water: { name: _t("Водопровод"), color: 0x1f8fff, light: 0x7cc0ff },
+  sewer: { name: _t("Канализация"), color: 0xc4691c, light: 0xe8a566 },
+  storm: { name: _t("Ливнёвка"), color: 0x10cfc0, light: 0x8cf0e6 },
 };
 /* node of the file -> its network, what it is, how deep it lies (metres below the ground). `fitting`: drawn in the lighter shade of the network */
 const NODES = {
-  "Водопровод_трубы": ["water", "Труба", "глубина ≈ 0,5 м"],
-  "Водомер": ["water", "Водомер", "глубина до ≈ 0,6 м", true],
-  "Насос": ["water", "Насос", "глубина до ≈ 0,6 м", true],
-  "Канализация_трубы": ["sewer", "Труба", "глубина ≈ 0,9 м"],
-  "Септики": ["sewer", "Септик", "от 0,35 до 2,2 м"],
-  "Септики_люки": ["sewer", "Люк септика", "на уровне земли", true],
-  "Очистное_сооружение": ["sewer", "Очистное сооружение", "от 0,3 до 2,6 м"],
-  "Очистное_люки": ["sewer", "Люк очистного", "на уровне земли", true],
-  "Жироуловитель": ["sewer", "Жироуловитель", "глубина до ≈ 1,0 м", true],
-  "Ливнёвка_трубы": ["storm", "Труба", "глубина ≈ 0,6 м"],
-  "Ливнёвка_колодцы": ["storm", "Колодец", "глубина до ≈ 0,9 м", true],
-  "Ливнёвка_решётки": ["storm", "Решётка", "на уровне земли", true],
+  "Водопровод_трубы": ["water", _t("Труба"), _t("глубина ≈ 0,5 м")],
+  "Водомер": ["water", _t("Водомер"), _t("глубина до ≈ 0,6 м"), true],
+  "Насос": ["water", _t("Насос"), _t("глубина до ≈ 0,6 м"), true],
+  "Канализация_трубы": ["sewer", _t("Труба"), _t("глубина ≈ 0,9 м")],
+  "Септики": ["sewer", _t("Септик"), _t("от 0,35 до 2,2 м")],
+  "Септики_люки": ["sewer", _t("Люк септика"), _t("на уровне земли"), true],
+  "Очистное_сооружение": ["sewer", _t("Очистное сооружение"), _t("от 0,3 до 2,6 м")],
+  "Очистное_люки": ["sewer", _t("Люк очистного"), _t("на уровне земли"), true],
+  "Жироуловитель": ["sewer", _t("Жироуловитель"), _t("глубина до ≈ 1,0 м"), true],
+  "Ливнёвка_трубы": ["storm", _t("Труба"), _t("глубина ≈ 0,6 м")],
+  "Ливнёвка_колодцы": ["storm", _t("Колодец"), _t("глубина до ≈ 0,9 м"), true],
+  "Ливнёвка_решётки": ["storm", _t("Решётка"), _t("на уровне земли"), true],
 };
 
 function create({ THREE, scene, renderer, camera, loader, url, house, items, toast, onChange, topView }) {
@@ -77,7 +77,7 @@ function create({ THREE, scene, renderer, camera, loader, url, house, items, toa
   /* ---- the pipes ---- */
   function load() {
     if (loading) return loading;
-    state.textContent = "Загружаю схему…"; state.hidden = false;
+    state.textContent = _t("Загружаю схему…"); state.hidden = false;
     loading = new Promise((res, rej) => loader.load(url(FILE), res, undefined, rej)).then(gltf => {
       const g = gltf.scene, mats = new Map();
       g.traverse(o => {
@@ -117,7 +117,7 @@ function create({ THREE, scene, renderer, camera, loader, url, house, items, toa
     if (group) group.visible = on;
     if (!on) { unghost(); hideTip(); state.hidden = true; }
     place(); onChange(on);
-    if (on) load().catch(err => { console.error(err); toast("Не удалось загрузить схему коммуникаций."); set(false); });
+    if (on) load().catch(err => { console.error(err); toast(_t("Не удалось загрузить схему коммуникаций.")); set(false); });
   }
   btn.onclick = () => set(!on);
   addEventListener("resize", place);

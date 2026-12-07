@@ -20,30 +20,30 @@ function hslToRgb(h,s,l){ const c=(1-Math.abs(2*l-1))*s,x=c*(1-Math.abs((h/60)%2
   return [(r+m)*255,(g+m)*255,(b+m)*255]; }
 
 const ADJUST=[
-  ["Светлее",hex=>{ const [h,s,l]=rgbToHsl(...hexToRgb(hex)); return rgbToHex(...hslToRgb(h,s,clamp(l+0.07))); }],
-  ["Темнее",hex=>{ const [h,s,l]=rgbToHsl(...hexToRgb(hex)); return rgbToHex(...hslToRgb(h,s,clamp(l-0.07))); }],
-  ["Теплее",hex=>{ const [r,g,b]=hexToRgb(hex); return rgbToHex(r+10,g+2,b-10); }],
-  ["Холоднее",hex=>{ const [r,g,b]=hexToRgb(hex); return rgbToHex(r-10,g-2,b+10); }],
-  ["Ярче",hex=>{ const [h,s,l]=rgbToHsl(...hexToRgb(hex)); return rgbToHex(...hslToRgb(h,clamp(s*1.2+0.04),l)); }],
-  ["Приглушить",hex=>{ const [h,s,l]=rgbToHsl(...hexToRgb(hex)); return rgbToHex(...hslToRgb(h,clamp(s*0.8-0.03),l)); }],
+  [_t("Светлее"),hex=>{ const [h,s,l]=rgbToHsl(...hexToRgb(hex)); return rgbToHex(...hslToRgb(h,s,clamp(l+0.07))); }],
+  [_t("Темнее"),hex=>{ const [h,s,l]=rgbToHsl(...hexToRgb(hex)); return rgbToHex(...hslToRgb(h,s,clamp(l-0.07))); }],
+  [_t("Теплее"),hex=>{ const [r,g,b]=hexToRgb(hex); return rgbToHex(r+10,g+2,b-10); }],
+  [_t("Холоднее"),hex=>{ const [r,g,b]=hexToRgb(hex); return rgbToHex(r-10,g-2,b+10); }],
+  [_t("Ярче"),hex=>{ const [h,s,l]=rgbToHsl(...hexToRgb(hex)); return rgbToHex(...hslToRgb(h,clamp(s*1.2+0.04),l)); }],
+  [_t("Приглушить"),hex=>{ const [h,s,l]=rgbToHsl(...hexToRgb(hex)); return rgbToHex(...hslToRgb(h,clamp(s*0.8-0.03),l)); }],
 ];
 
 const FAMILIES=[
-  ["Белые",["#ffffff","#fbfaf6","#f4f1ea","#ece8de","#e3dfd3","#f7f3e8","#eef0ee","#e6ebee"]],
-  ["Бежевые",["#f0e6d2","#e6d8bd","#dccaa6","#d2bc91","#c4a97a","#b69a68","#a08556","#8a7048"]],
-  ["Серые",["#f1f1f0","#dcdcda","#c4c4c1","#a8a8a5","#8a8a87","#6c6c6a","#4e4e4c","#323231"]],
-  ["Чёрные",["#3a3a3a","#2e2e2e","#262626","#1f1f1f","#181818","#121212","#0b0b0b","#000000"]],
-  ["Коричневые",["#d7b89b","#c19a76","#a97c55","#8f6240","#774d31","#5f3b25","#482b1a","#331d11"]],
-  ["Красные",["#f6c4bd","#ee9c92","#e2766a","#d4554a","#bf3b32","#a02a24","#801f1b","#5f1714"]],
-  ["Оранжевые",["#fbd9b4","#f7c18a","#f2a661","#ea8c3e","#d9742a","#bb5f1f","#96491a","#703716"]],
-  ["Жёлтые",["#fcf1b5","#f8e48a","#f1d35e","#e5c13c","#d0aa27","#b08f1d","#8b7217","#675412"]],
-  ["Зелёные",["#d5e8c8","#b4d6a0","#8fc078","#6ca857","#4f8f43","#3a7334","#2c5927","#1f401d"]],
-  ["Бирюзовые",["#c8ece6","#9fdcd2","#72c8bc","#4aafa3","#2f948a","#237771","#195a56","#123f3d"]],
-  ["Синие",["#cfe1f5","#a8c8ec","#7eabdf","#568ccf","#3a6eb8","#2c5798","#213f73","#162b52"]],
-  ["Фиолетовые",["#e0d6f0","#c8b8e4","#ae98d4","#9479c2","#7a5eac","#624a8e","#4a366e","#33254d"]],
-  ["Розовые",["#fbd5e0","#f7b4c9","#f08fae","#e66a92","#d44a78","#b0365f","#8a2849","#641c34"]],
+  [_t("Белые"),["#ffffff","#fbfaf6","#f4f1ea","#ece8de","#e3dfd3","#f7f3e8","#eef0ee","#e6ebee"]],
+  [_t("Бежевые"),["#f0e6d2","#e6d8bd","#dccaa6","#d2bc91","#c4a97a","#b69a68","#a08556","#8a7048"]],
+  [_t("Серые"),["#f1f1f0","#dcdcda","#c4c4c1","#a8a8a5","#8a8a87","#6c6c6a","#4e4e4c","#323231"]],
+  [_t("Чёрные"),["#3a3a3a","#2e2e2e","#262626","#1f1f1f","#181818","#121212","#0b0b0b","#000000"]],
+  [_t("Коричневые"),["#d7b89b","#c19a76","#a97c55","#8f6240","#774d31","#5f3b25","#482b1a","#331d11"]],
+  [_t("Красные"),["#f6c4bd","#ee9c92","#e2766a","#d4554a","#bf3b32","#a02a24","#801f1b","#5f1714"]],
+  [_t("Оранжевые"),["#fbd9b4","#f7c18a","#f2a661","#ea8c3e","#d9742a","#bb5f1f","#96491a","#703716"]],
+  [_t("Жёлтые"),["#fcf1b5","#f8e48a","#f1d35e","#e5c13c","#d0aa27","#b08f1d","#8b7217","#675412"]],
+  [_t("Зелёные"),["#d5e8c8","#b4d6a0","#8fc078","#6ca857","#4f8f43","#3a7334","#2c5927","#1f401d"]],
+  [_t("Бирюзовые"),["#c8ece6","#9fdcd2","#72c8bc","#4aafa3","#2f948a","#237771","#195a56","#123f3d"]],
+  [_t("Синие"),["#cfe1f5","#a8c8ec","#7eabdf","#568ccf","#3a6eb8","#2c5798","#213f73","#162b52"]],
+  [_t("Фиолетовые"),["#e0d6f0","#c8b8e4","#ae98d4","#9479c2","#7a5eac","#624a8e","#4a366e","#33254d"]],
+  [_t("Розовые"),["#fbd5e0","#f7b4c9","#f08fae","#e66a92","#d44a78","#b0365f","#8a2849","#641c34"]],
 ];
-const FINISHES=[[null,"Как есть"],["matte","Матовая"],["satin","Сатин"],["gloss","Глянец"],["metal","Металл"]];
+const FINISHES=[[null,_t("Как есть")],["matte",_t("Матовая")],["satin",_t("Сатин")],["gloss",_t("Глянец")],["metal",_t("Металл")]];
 
 /* shared state */
 const P={ FINISHES, project:[], canEdit:false, onProject:null, instances:new Set() };
@@ -61,10 +61,10 @@ P.create=function(opts){
   const root=h("div",{class:"picker"});
 
   /* saturation / brightness field */
-  const cv=h("canvas",{width:240,height:132,class:"pk-sv",tabindex:"0",role:"slider","aria-label":"Насыщенность и яркость"});
+  const cv=h("canvas",{width:240,height:132,class:"pk-sv",tabindex:"0",role:"slider","aria-label":_t("Насыщенность и яркость")});
   const thumb=h("i",{class:"pk-thumb"});
   const field=h("div",{class:"pk-field"},cv,thumb);
-  const hue=h("input",{type:"range",min:"0",max:"359",step:"1",class:"pk-hue","aria-label":"Оттенок"});
+  const hue=h("input",{type:"range",min:"0",max:"359",step:"1",class:"pk-hue","aria-label":_t("Оттенок")});
   const prev=h("span",{class:"pk-prev"});
   const hexIn=h("input",{type:"text",class:"mono pk-hex",maxlength:"7",spellcheck:"false","aria-label":"HEX"});
   const rgbIn=["R","G","B"].map(n=>h("input",{type:"number",min:"0",max:"255",class:"mono pk-rgb","aria-label":n}));
@@ -113,39 +113,39 @@ P.create=function(opts){
   root.append(adj);
 
   /* 13 families */
-  const famRow=h("div",{class:"pk-fam",role:"group","aria-label":"Семейства оттенков"}), shades=h("div",{class:"pk-shades"});
+  const famRow=h("div",{class:"pk-fam",role:"group","aria-label":_t("Семейства оттенков")}), shades=h("div",{class:"pk-shades"});
   FAMILIES.forEach(([name,list],i)=>{ const b=h("button",{class:"sw",title:name,"aria-label":name}); b.style.background=list[3]; b.onclick=()=>{ st.family=i; renderFam(); }; famRow.append(b); });
   function renderFam(){
     [...famRow.children].forEach((b,i)=>b.setAttribute("aria-pressed",String(i===st.family)));
     shades.textContent=""; const [name,list]=FAMILIES[st.family];
     for(const c of list){ const b=h("button",{class:"sw",title:name+" "+c,"aria-label":c,"aria-pressed":String(c===st.color)}); b.style.background=c; b.onclick=()=>apply(c); shades.append(b); }
   }
-  root.append(h("span",{class:"label",text:"Оттенки"}),famRow,shades);
+  root.append(h("span",{class:"label",text:_t("Оттенки")}),famRow,shades);
 
   /* finish */
   let finBox=null;
   if(opts.showFinish){
-    finBox=h("div",{class:"seg pk-fin",role:"group","aria-label":"Фактура"});
+    finBox=h("div",{class:"seg pk-fin",role:"group","aria-label":_t("Фактура")});
     for(const[val,label]of FINISHES) finBox.append(h("button",{text:label,"data-f":val||"",on:{click:()=>{ st.finish=val; renderFinish(); opts.onChange&&opts.onChange({color:st.color,finish:st.finish}); }}}));
-    root.append(h("span",{class:"label",text:"Фактура"}),finBox);
+    root.append(h("span",{class:"label",text:_t("Фактура")}),finBox);
   }
   function renderFinish(){ if(finBox) [...finBox.children].forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.f===(st.finish||"")))); }
 
   /* recent + project palette */
   const recBox=h("div",{class:"pk-list"}), projBox=h("div",{class:"pk-list"}), projTools=h("div",{class:"row"});
-  root.append(h("span",{class:"label",text:"Недавние"}),recBox,h("span",{class:"label",text:"Палитра проекта"}),projBox,projTools);
+  root.append(h("span",{class:"label",text:_t("Недавние")}),recBox,h("span",{class:"label",text:_t("Палитра проекта")}),projBox,projTools);
   function renderLists(){
     renderFam(); renderFinish();
-    recBox.textContent=""; if(!recent.length) recBox.append(h("span",{class:"meta",text:"Пока пусто"}));
+    recBox.textContent=""; if(!recent.length) recBox.append(h("span",{class:"meta",text:_t("Пока пусто")}));
     for(const c of recent){ const b=h("button",{class:"sw",title:c,"aria-label":c}); b.style.background=c; b.onclick=()=>apply(c); recBox.append(b); }
-    projBox.textContent=""; if(!P.project.length) projBox.append(h("span",{class:"meta",text:"Пока пусто"}));
-    for(const c of P.project){ const b=h("button",{class:"sw"+(st.removing?" rm":""),title:st.removing?"Убрать "+c:c,"aria-label":c}); b.style.background=c;
+    projBox.textContent=""; if(!P.project.length) projBox.append(h("span",{class:"meta",text:_t("Пока пусто")}));
+    for(const c of P.project){ const b=h("button",{class:"sw"+(st.removing?" rm":""),title:st.removing?_t("Убрать ")+c:c,"aria-label":c}); b.style.background=c;
       b.onclick=()=>{ if(st.removing&&P.canEdit) P.onProject&&P.onProject(P.project.filter(x=>x!==c)); else apply(c); }; projBox.append(b); }
     projTools.textContent="";
     if(P.canEdit){
-      const add=h("button",{text:"+ Текущий цвет",title:"Добавить в палитру проекта",on:{click:()=>{ if(!P.project.includes(st.color)&&P.project.length<40) P.onProject&&P.onProject([...P.project,st.color]); }}});
+      const add=h("button",{text:_t("+ Текущий цвет"),title:_t("Добавить в палитру проекта"),on:{click:()=>{ if(!P.project.includes(st.color)&&P.project.length<40) P.onProject&&P.onProject([...P.project,st.color]); }}});
       add.disabled=P.project.length>=40;
-      projTools.append(add,h("button",{class:"ghost","aria-pressed":String(st.removing),text:"Убрать цвета",on:{click:()=>{ st.removing=!st.removing; renderLists(); }}}));
+      projTools.append(add,h("button",{class:"ghost","aria-pressed":String(st.removing),text:_t("Убрать цвета"),on:{click:()=>{ st.removing=!st.removing; renderLists(); }}}));
     }
   }
 

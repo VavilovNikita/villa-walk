@@ -60,7 +60,7 @@ function open() {
     const body = $e("div", { class: "td-body" });
     const msg = $e("div", { class: "meta", role: "status" });
     const dlg = $e("div", { class: "panel pv-dlg td", role: "dialog", "aria-modal": "true", "aria-labelledby": "tdTitle" },
-      $e("div", { class: "pv-head" }, $e("h2", { id: "tdTitle", text: "Новая текстура" }), $e("button", { class: "ghost", text: "✕", "aria-label": "Закрыть", on: { click: () => done(null) } })), body, msg);
+      $e("div", { class: "pv-head" }, $e("h2", { id: "tdTitle", text: _t("Новая текстура") }), $e("button", { class: "ghost", text: "✕", "aria-label": _t("Закрыть"), on: { click: () => done(null) } })), body, msg);
     const root = $e("div", { class: "pv-back", id: "texDlg" }, dlg); document.body.append(root);
     const onKey = e => { if (e.key === "Escape") { e.stopPropagation(); done(null); } else if (e.key !== "Tab" && !(e.target.closest && e.target.closest("input,select,textarea"))) e.stopPropagation(); };
     document.addEventListener("keydown", onKey, true);
@@ -75,14 +75,14 @@ function open() {
       const file = $e("input", { type: "file", accept: "image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif", hidden: "" });
       const cam = $e("input", { type: "file", accept: "image/*", capture: "environment", hidden: "" });
       file.onchange = () => take(file.files[0]); cam.onchange = () => take(cam.files[0]);
-      body.append($e("div", { class: "meta", text: "Снимайте прямо, при ровном свете, без бликов. Измерьте рулеткой, сколько мм по ширине попало в рамку." }),
-        $e("div", { class: "row" }, $e("button", { class: "primary", text: "Выбрать файл", on: { click: () => file.click() } }), $e("button", { text: "Снять на камеру", on: { click: () => cam.click() } }), file, cam),
-        $e("div", { class: "meta", text: "JPG, PNG, WebP или HEIC, до " + Env.maxTextureMb + " МБ." }));
+      body.append($e("div", { class: "meta", text: _t("Снимайте прямо, при ровном свете, без бликов. Измерьте рулеткой, сколько мм по ширине попало в рамку.") }),
+        $e("div", { class: "row" }, $e("button", { class: "primary", text: _t("Выбрать файл"), on: { click: () => file.click() } }), $e("button", { text: _t("Снять на камеру"), on: { click: () => cam.click() } }), file, cam),
+        $e("div", { class: "meta", text: _t("JPG, PNG, WebP или HEIC, до ") + Env.maxTextureMb + _t(" МБ.") }));
     }
     async function take(f) {
       if (!f) return;
-      if (f.size > MAX_FILE) { say("Файл больше " + Env.maxTextureMb + " МБ.", true); return; }
-      say("Открываю фото…");
+      if (f.size > MAX_FILE) { say(_t("Файл больше ") + Env.maxTextureMb + _t(" МБ."), true); return; }
+      say(_t("Открываю фото…"));
       try {
         const bmp = await createImageBitmap(f, { imageOrientation: "from-image" });
         const k = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height)), c = mkCanvas(bmp.width * k, bmp.height * k);
@@ -90,7 +90,7 @@ function open() {
         st.file = f; st.orig = st.work = c; st.modified = false; st.persp = null; say(""); stepEdit();
       } catch (e) {
         console.warn(e);
-        say(isHeic(f) ? "Этот браузер не открывает HEIC. Сохраните фото как JPEG или снимите через «Снять на камеру»." : "Не удалось открыть изображение: файл повреждён или это не картинка.", true);
+        say(isHeic(f) ? _t("Этот браузер не открывает HEIC. Сохраните фото как JPEG или снимите через «Снять на камеру».") : _t("Не удалось открыть изображение: файл повреждён или это не картинка."), true);
       }
     }
 
@@ -143,14 +143,14 @@ function open() {
 
     function stepEdit() {
       body.textContent = "";
-      stage = $e("div", { class: "td-stage" }); cv = $e("canvas", { "aria-label": "Фото" }); stage.append(cv);
-      frame = $e("div", { class: "td-frame", title: "Тащите рамку; колесо или ползунок — размер" }); stage.append(frame);
+      stage = $e("div", { class: "td-stage" }); cv = $e("canvas", { "aria-label": _t("Фото") }); stage.append(cv);
+      frame = $e("div", { class: "td-frame", title: _t("Тащите рамку; колесо или ползунок — размер") }); stage.append(frame);
       quadSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); quadSvg.setAttribute("class", "td-quad"); quadSvg.append(document.createElementNS("http://www.w3.org/2000/svg", "polygon")); stage.append(quadSvg);
-      handles = [0, 1, 2, 3].map(i => { const h = $e("div", { class: "td-h", hidden: "", title: ["Левый верхний", "Правый верхний", "Правый нижний", "Левый нижний"][i] + " угол" }); stage.append(h); return h; });
+      handles = [0, 1, 2, 3].map(i => { const h = $e("div", { class: "td-h", hidden: "", title: [_t("Левый верхний"), _t("Правый верхний"), _t("Правый нижний"), _t("Левый нижний")][i] + _t(" угол") }); stage.append(h); return h; });
       perspBar = $e("div", { class: "row", hidden: "" },
-        $e("span", { class: "meta", text: "Совместите углы с краями плитки или доски на фото." }),
-        $e("button", { class: "primary", text: "Выровнять", on: { click: applyPersp } }), $e("button", { class: "ghost", text: "Отмена", on: { click: () => { st.perspMode = false; drawOverlay(); schedulePreview(); } } }));
-      slider = $e("input", { type: "range", min: "10", max: "100", step: "1", "aria-label": "Размер рамки", class: "td-range", on: { input: () => { st.s = +slider.value / 100; drawOverlay(); schedulePreview(); } } });
+        $e("span", { class: "meta", text: _t("Совместите углы с краями плитки или доски на фото.") }),
+        $e("button", { class: "primary", text: _t("Выровнять"), on: { click: applyPersp } }), $e("button", { class: "ghost", text: _t("Отмена"), on: { click: () => { st.perspMode = false; drawOverlay(); schedulePreview(); } } }));
+      slider = $e("input", { type: "range", min: "10", max: "100", step: "1", "aria-label": _t("Размер рамки"), class: "td-range", on: { input: () => { st.s = +slider.value / 100; drawOverlay(); schedulePreview(); } } });
       /* the frame: drag to move */
       frame.onpointerdown = e => { e.preventDefault(); frame.setPointerCapture(e.pointerId); const sx = e.clientX, sy = e.clientY, c0 = [st.cx, st.cy];
         const mv = ev => { st.cx = c0[0] + (ev.clientX - sx) / D.k / st.work.width; st.cy = c0[1] + (ev.clientY - sy) / D.k / st.work.height; drawOverlay(); schedulePreview(); };
@@ -162,42 +162,42 @@ function open() {
         const up = () => { h.removeEventListener("pointermove", mv); h.removeEventListener("pointerup", up); h.removeEventListener("pointercancel", up); };
         h.addEventListener("pointermove", mv); h.addEventListener("pointerup", up); h.addEventListener("pointercancel", up); }; });
 
-      wIn = $e("input", { type: "number", min: "5", max: "20000", step: "1", value: String(st.w), "aria-label": "Ширина фрагмента, мм", class: "td-num", on: { input: () => { const v = +wIn.value; if (v >= 5) { st.w = Math.round(v); syncMm("w"); } } } });
-      hIn = $e("input", { type: "number", min: "5", max: "20000", step: "1", value: String(st.h), "aria-label": "Высота фрагмента, мм", class: "td-num", on: { input: () => { const v = +hIn.value; if (v >= 5) { st.h = Math.round(v); syncMm("h"); } } } });
-      lockCb = $e("input", { type: "checkbox", checked: "", "aria-label": "Сохранять пропорции", on: { change: () => { st.lock = lockCb.checked; } } });
-      nameIn = $e("input", { type: "text", maxlength: "60", placeholder: "Название, например «Плитка у бассейна»", "aria-label": "Название", class: "td-name", value: (st.file.name || "").replace(/\.[^.]+$/, "").slice(0, 60) });
-      prevCv = $e("canvas", { width: 270, height: 270, class: "td-prev", "aria-label": "Предпросмотр плиткой 3×3" });
-      const seamCb = $e("input", { type: "checkbox", "aria-label": "Сделать бесшовной", on: { change: () => { st.seam = seamCb.checked; methodSel.disabled = !st.seam; mirrorNote.hidden = !(st.seam && st.method === "mirror"); schedulePreview(); } } });
-      const methodSel = $e("select", { "aria-label": "Способ", disabled: "", on: { change: () => { st.method = methodSel.value; mirrorNote.hidden = !(st.seam && st.method === "mirror"); schedulePreview(); } } },
-        $e("option", { value: "blend", text: "растушёвка шва" }), $e("option", { value: "mirror", text: "зеркальная склейка" }));
-      mirrorNote = $e("div", { class: "meta", hidden: "", text: "Зеркальная склейка удваивает картинку, поэтому размер в библиотеке будет в 2 раза больше." });
-      const perspBtn = $e("button", { text: "Выровнять перспективу…", on: { click: () => { if (st.perspMode) return; const W = st.work.width, H = st.work.height; st.q = [[W * .1, H * .1], [W * .9, H * .1], [W * .9, H * .9], [W * .1, H * .9]]; st.perspMode = true; drawOverlay(); } } });
-      const resetBtn = $e("button", { class: "ghost", text: "Вернуть исходное фото", on: { click: () => { st.work = st.orig; st.modified = false; st.cx = st.cy = 0.5; st.s = 0.8; layoutStage(); schedulePreview(); } } });
-      saveBtn = $e("button", { class: "primary", text: "Сохранить в библиотеку", on: { click: save } });
-      body.append($e("div", { class: "meta", text: "Рамка — это тот кусок, размер которого вы знаете. Тащите её по фото, колесо мыши или ползунок меняют размер." }),
-        stage, perspBar, $e("div", { class: "row" }, $e("span", { class: "meta", text: "Рамка" }), slider), $e("div", { class: "row" }, perspBtn, resetBtn),
-        $e("div", { class: "row" }, $e("label", { class: "meta" }, "Ширина, мм ", wIn), $e("span", { class: "meta", text: "×" }), $e("label", { class: "meta" }, "Высота, мм ", hIn), $e("label", { class: "meta" }, lockCb, " пропорции")),
-        $e("div", { class: "row" }, $e("label", { class: "meta" }, seamCb, " Сделать бесшовной: "), methodSel), mirrorNote,
-        $e("div", { class: "meta", text: "Предпросмотр плиткой 3×3 (так будет выглядеть на стене):" }), prevCv,
-        nameIn, $e("div", { class: "row" }, saveBtn, $e("button", { class: "ghost", text: "Отмена", on: { click: () => done(null) } })));
+      wIn = $e("input", { type: "number", min: "5", max: "20000", step: "1", value: String(st.w), "aria-label": _t("Ширина фрагмента, мм"), class: "td-num", on: { input: () => { const v = +wIn.value; if (v >= 5) { st.w = Math.round(v); syncMm("w"); } } } });
+      hIn = $e("input", { type: "number", min: "5", max: "20000", step: "1", value: String(st.h), "aria-label": _t("Высота фрагмента, мм"), class: "td-num", on: { input: () => { const v = +hIn.value; if (v >= 5) { st.h = Math.round(v); syncMm("h"); } } } });
+      lockCb = $e("input", { type: "checkbox", checked: "", "aria-label": _t("Сохранять пропорции"), on: { change: () => { st.lock = lockCb.checked; } } });
+      nameIn = $e("input", { type: "text", maxlength: "60", placeholder: _t("Название, например «Плитка у бассейна»"), "aria-label": _t("Название"), class: "td-name", value: (st.file.name || "").replace(/\.[^.]+$/, "").slice(0, 60) });
+      prevCv = $e("canvas", { width: 270, height: 270, class: "td-prev", "aria-label": _t("Предпросмотр плиткой 3×3") });
+      const seamCb = $e("input", { type: "checkbox", "aria-label": _t("Сделать бесшовной"), on: { change: () => { st.seam = seamCb.checked; methodSel.disabled = !st.seam; mirrorNote.hidden = !(st.seam && st.method === "mirror"); schedulePreview(); } } });
+      const methodSel = $e("select", { "aria-label": _t("Способ"), disabled: "", on: { change: () => { st.method = methodSel.value; mirrorNote.hidden = !(st.seam && st.method === "mirror"); schedulePreview(); } } },
+        $e("option", { value: "blend", text: _t("растушёвка шва") }), $e("option", { value: "mirror", text: _t("зеркальная склейка") }));
+      mirrorNote = $e("div", { class: "meta", hidden: "", text: _t("Зеркальная склейка удваивает картинку, поэтому размер в библиотеке будет в 2 раза больше.") });
+      const perspBtn = $e("button", { text: _t("Выровнять перспективу…"), on: { click: () => { if (st.perspMode) return; const W = st.work.width, H = st.work.height; st.q = [[W * .1, H * .1], [W * .9, H * .1], [W * .9, H * .9], [W * .1, H * .9]]; st.perspMode = true; drawOverlay(); } } });
+      const resetBtn = $e("button", { class: "ghost", text: _t("Вернуть исходное фото"), on: { click: () => { st.work = st.orig; st.modified = false; st.cx = st.cy = 0.5; st.s = 0.8; layoutStage(); schedulePreview(); } } });
+      saveBtn = $e("button", { class: "primary", text: _t("Сохранить в библиотеку"), on: { click: save } });
+      body.append($e("div", { class: "meta", text: _t("Рамка — это тот кусок, размер которого вы знаете. Тащите её по фото, колесо мыши или ползунок меняют размер.") }),
+        stage, perspBar, $e("div", { class: "row" }, $e("span", { class: "meta", text: _t("Рамка") }), slider), $e("div", { class: "row" }, perspBtn, resetBtn),
+        $e("div", { class: "row" }, $e("label", { class: "meta" }, _t("Ширина, мм "), wIn), $e("span", { class: "meta", text: "×" }), $e("label", { class: "meta" }, _t("Высота, мм "), hIn), $e("label", { class: "meta" }, lockCb, _t(" пропорции"))),
+        $e("div", { class: "row" }, $e("label", { class: "meta" }, seamCb, _t(" Сделать бесшовной: ")), methodSel), mirrorNote,
+        $e("div", { class: "meta", text: _t("Предпросмотр плиткой 3×3 (так будет выглядеть на стене):") }), prevCv,
+        nameIn, $e("div", { class: "row" }, saveBtn, $e("button", { class: "ghost", text: _t("Отмена"), on: { click: () => done(null) } })));
       st.perspMode = false; setRatioFromMm(); layoutStage(); renderPreview(); nameIn.focus();
     }
     function applyPersp() {
       const q = st.q, dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
       let ow = (dist(q[0], q[1]) + dist(q[3], q[2])) / 2, oh = (dist(q[0], q[3]) + dist(q[1], q[2])) / 2;
-      if (ow < 16 || oh < 16) { say("Углы слишком близко друг к другу.", true); return; }
+      if (ow < 16 || oh < 16) { say(_t("Углы слишком близко друг к другу."), true); return; }
       const k = Math.min(1, MAX_SIDE / Math.max(ow, oh)); ow = Math.round(ow * k); oh = Math.round(oh * k);
-      say("Выравниваю…");
+      say(_t("Выравниваю…"));
       setTimeout(() => {
         try { st.work = warpQuad(st.work, q, ow, oh); st.modified = true; st.perspMode = false; st.cx = st.cy = 0.5; st.s = 1; say(""); layoutStage(); schedulePreview(); }
-        catch (e) { console.warn(e); say("Не удалось выровнять перспективу.", true); }
+        catch (e) { console.warn(e); say(_t("Не удалось выровнять перспективу."), true); }
       }, 20);
     }
 
     /* ---------- save ---------- */
-    const ERR = { forbidden: "Загружать текстуры может только редактор.", too_large: "Файл больше " + Env.maxTextureMb + " МБ.", too_many_textures: "Слишком много текстур. Удалите ненужные.", bad_image: "Сервер не смог прочитать это изображение.", bad_size: "Проверьте размер фрагмента в мм (от 5 до 20000).", network: "Нет связи с сервером." };
+    const ERR = { forbidden: _t("Загружать текстуры может только редактор."), too_large: _t("Файл больше ") + Env.maxTextureMb + _t(" МБ."), too_many_textures: _t("Слишком много текстур. Удалите ненужные."), bad_image: _t("Сервер не смог прочитать это изображение."), bad_size: _t("Проверьте размер фрагмента в мм (от 5 до 20000)."), network: _t("Нет связи с сервером.") };
     async function save() {
-      if (st.busy) return; st.busy = true; saveBtn.disabled = true; say("Загружаю…");
+      if (st.busy) return; st.busy = true; saveBtn.disabled = true; say(_t("Загружаю…"));
       try {
         const mirrored = st.seam && st.method === "mirror", mm = [st.w * (mirrored ? 2 : 1), st.h * (mirrored ? 2 : 1)];
         const name = nameIn.value.trim().slice(0, 60) || "Текстура";
@@ -210,7 +210,7 @@ function open() {
           catch (e) { if (e.code === "bad_image" || e.code === "heic_unsupported") r = await Sync.uploadTexture(await fromCanvas()); else throw e; }
         } else r = await Sync.uploadTexture(await fromCanvas());
         done(r);
-      } catch (e) { console.warn(e); say(ERR[e && e.code] || "Не получилось загрузить текстуру.", true); st.busy = false; saveBtn.disabled = false; }
+      } catch (e) { console.warn(e); say(ERR[e && e.code] || _t("Не получилось загрузить текстуру."), true); st.busy = false; saveBtn.disabled = false; }
     }
     stepPick();
   });

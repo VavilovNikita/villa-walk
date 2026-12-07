@@ -42,7 +42,7 @@ function wrapped(ctx, W, H, fn) { for (const dx of [-W, 0, W]) for (const dy of 
 
 const GROUT = "#8a857a";
 const DEFS = {
-  parquet: { name: "Паркетная доска, 3 тона", sizeMm: [360, 900], draw(c, W, H, k) {
+  parquet: { name: _t("Паркетная доска, 3 тона"), sizeMm: [360, 900], draw(c, W, H, k) {
     const r = rng(11), tones = [[184, 138, 91], [168, 120, 76], [199, 156, 108]], offs = [0, 300, 600];
     for (let i = 0; i < 3; i++) {
       const col = mix(tones[i], tones[(i + 1) % 3], r() * 0.3), x = i * 120 * k, w = 120 * k;
@@ -54,7 +54,7 @@ const DEFS = {
     }
     c.fillRect(W - k, 0, 2 * k, H);
   } },
-  herringbone: { name: "Ёлочка", sizeMm: [560, 560], draw(c, W, H, k) {
+  herringbone: { name: _t("Ёлочка"), sizeMm: [560, 560], draw(c, W, H, k) {
     const a = 70 * k, r = rng(5), tones = [[176, 130, 84], [160, 116, 74], [190, 146, 98]];
     c.fillStyle = "#3d2a1a"; c.fillRect(0, 0, W, H);
     const plank = (x, y, w, h, tone) => { wrapped(c, W, H, () => {
@@ -67,9 +67,9 @@ const DEFS = {
       plank((i + 4) * a, (i - 3) * a, a, 4 * a, mix(tones[Math.floor(r() * 3)], [150, 110, 70], r() * 0.2));
     }
   } },
-  tile600: { name: "Плитка 600×600", sizeMm: [600, 600], grout: GROUT, draw(c, W, H, k, r) { tile(c, W, H, k, [214, 208, 197], 4); } },
-  tile300x600: { name: "Плитка 300×600", sizeMm: [300, 600], grout: "#8a857a", draw(c, W, H, k) { tile(c, W, H, k, [188, 192, 193], 5); } },
-  mosaic50: { name: "Мозаика 50×50", sizeMm: [400, 400], grout: "#dfe3e3", draw(c, W, H, k) {
+  tile600: { name: _t("Плитка 600×600"), sizeMm: [600, 600], grout: GROUT, draw(c, W, H, k, r) { tile(c, W, H, k, [214, 208, 197], 4); } },
+  tile300x600: { name: _t("Плитка 300×600"), sizeMm: [300, 600], grout: "#8a857a", draw(c, W, H, k) { tile(c, W, H, k, [188, 192, 193], 5); } },
+  mosaic50: { name: _t("Мозаика 50×50"), sizeMm: [400, 400], grout: "#dfe3e3", draw(c, W, H, k) {
     const r = rng(23), pal = [[95, 147, 168], [121, 169, 184], [156, 194, 204], [74, 127, 147], [182, 211, 217]], s = 50 * k;
     c.fillStyle = "#dfe3e3"; c.fillRect(0, 0, W, H);
     for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) {
@@ -78,11 +78,11 @@ const DEFS = {
       c.fillStyle = "rgba(255,255,255,.18)"; c.fillRect(i * s + 1.6 * k, j * s + 1.6 * k, s - 3.2 * k, 2 * k);
     }
   } },
-  concrete: { name: "Бетон", sizeMm: [1000, 1000], draw(c, W, H, k) {
+  concrete: { name: _t("Бетон"), sizeMm: [1000, 1000], draw(c, W, H, k) {
     const r = rng(31); noiseFill(c, W, H, [150, 150, 146], [[3, 3, 14], [8, 8, 10], [20, 20, 7], [60, 60, 5]], r);
     wrapped(c, W, H, () => { for (let i = 0; i < 60; i++) { c.fillStyle = `rgba(60,60,58,${0.15 + r() * 0.25})`; c.beginPath(); c.arc(r() * W, r() * H, (0.8 + r() * 1.8) * k * 1.5, 0, 6.3); c.fill(); } });
   } },
-  bark: { name: "Штукатурка «короед»", sizeMm: [500, 500], draw(c, W, H, k) {
+  bark: { name: _t("Штукатурка «короед»"), sizeMm: [500, 500], draw(c, W, H, k) {
     const r = rng(41); noiseFill(c, W, H, [216, 207, 190], [[4, 4, 8], [16, 16, 8]], r);
     c.lineCap = "round";
     wrapped(c, W, H, () => { for (let i = 0; i < 900; i++) {
@@ -91,13 +91,13 @@ const DEFS = {
       c.strokeStyle = `rgba(255,252,240,${0.2 + r() * 0.25})`; c.lineWidth = w * 0.5; c.beginPath(); c.moveTo(x + w, y); c.quadraticCurveTo(x + sway + w, y + len / 2, x + sway * 0.4 + w, y + len); c.stroke();
     } });
   } },
-  travertine: { name: "Травертин", sizeMm: [800, 800], draw(c, W, H, k) {
+  travertine: { name: _t("Травертин"), sizeMm: [800, 800], draw(c, W, H, k) {
     const r = rng(53), n1 = pnoise(W, H, 2, 14, r), n2 = pnoise(W, H, 4, 40, r), img = c.createImageData(W, H), A = [205, 188, 154], B = [231, 220, 190];
     for (let i = 0; i < W * H; i++) { const t = clamp(n1[i] * 0.7 + n2[i] * 0.45 - 0.1, 0, 1), col = mix(A, B, t); img.data[i * 4] = col[0]; img.data[i * 4 + 1] = col[1]; img.data[i * 4 + 2] = col[2]; img.data[i * 4 + 3] = 255; }
     c.putImageData(img, 0, 0);
     wrapped(c, W, H, () => { for (let i = 0; i < 140; i++) { c.fillStyle = `rgba(150,128,92,${0.2 + r() * 0.35})`; c.beginPath(); c.ellipse(r() * W, r() * H, (3 + r() * 14) * k, (0.8 + r() * 1.8) * k, 0, 0, 6.3); c.fill(); } });
   } },
-  rattan: { name: "Ротанг", sizeMm: [120, 120], draw(c, W, H, k) {
+  rattan: { name: _t("Ротанг"), sizeMm: [120, 120], draw(c, W, H, k) {
     const s = 20 * k, bw = 15 * k; c.fillStyle = "#5a3d22"; c.fillRect(0, 0, W, H);
     for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) {
       const horiz = (i + j) % 2 === 0, x = i * s, y = j * s, g = horiz ? c.createLinearGradient(0, y, 0, y + s) : c.createLinearGradient(x, 0, x + s, 0);
@@ -105,7 +105,7 @@ const DEFS = {
       if (horiz) c.fillRect(x - (s - bw) / 2 - 0.5 * k, y + (s - bw) / 2, s + (s - bw) + k, bw); else c.fillRect(x + (s - bw) / 2, y - (s - bw) / 2 - 0.5 * k, bw, s + (s - bw) + k);
     }
   } },
-  linen: { name: "Рогожка", sizeMm: [60, 60], draw(c, W, H, k) {
+  linen: { name: _t("Рогожка"), sizeMm: [60, 60], draw(c, W, H, k) {
     const n = 12, s = W / n, r = rng(67); c.fillStyle = "#b9ae98"; c.fillRect(0, 0, W, H);
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
       const horiz = (i + j) % 2 === 0, d = (r() - 0.5) * 18, x = i * s, y = j * s; c.fillStyle = rgb([214, 205, 186], d);
@@ -113,7 +113,7 @@ const DEFS = {
       else { c.fillRect(x + s * 0.12, y, s * 0.76, s); c.fillStyle = "rgba(0,0,0,.08)"; c.fillRect(x + s * 0.7, y, s * 0.18, s); }
     }
   } },
-  brick: { name: "Белый кирпич", sizeMm: [500, 130], grout: "#bdb8ae", draw(c, W, H, k) {
+  brick: { name: _t("Белый кирпич"), sizeMm: [500, 130], grout: "#bdb8ae", draw(c, W, H, k) {
     const r = rng(79), bw = 240 * k, bh = 55 * k, tones = [[236, 232, 224], [228, 223, 213], [242, 239, 232]];
     c.fillStyle = "#bdb8ae"; c.fillRect(0, 0, W, H);
     for (let row = 0; row < 2; row++) for (let b = 0; b < 2; b++) {
@@ -143,7 +143,7 @@ function drawBuiltin(key, res) {
 const srcKey = s => s ? (s.id ? "u:" + s.id : s.builtin ? "b:" + s.builtin : "") : "";
 T.srcKey = srcKey;
 T.exists = s => !!s && (s.id ? T.library.has(s.id) : !!DEFS[s.builtin]);
-T.nameOf = s => s ? (s.id ? (T.library.get(s.id)?.name || "Текстура") : (DEFS[s.builtin]?.name || "Текстура")) : "";
+T.nameOf = s => s ? (s.id ? (T.library.get(s.id)?.name || _t("Текстура")) : (DEFS[s.builtin]?.name || _t("Текстура"))) : "";
 T.defaultSize = s => s ? (s.id ? (T.library.get(s.id)?.sizeMm || [600, 600]) : (DEFS[s.builtin]?.sizeMm || [600, 600])) : [600, 600];
 T.sizeOf = tex => (tex && Array.isArray(tex.sizeMm) ? tex.sizeMm : T.defaultSize(tex));
 T.thumbUrl = s => s && s.id ? (T.library.get(s.id)?.thumb ? Env.url("/uploads/textures/") + T.library.get(s.id).thumb : null) : null;

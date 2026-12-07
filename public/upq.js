@@ -6,8 +6,8 @@ const BIG = 30 * 1048576, PARALLEL = 2, MAX_ROWS = 250, MAX_JSON = 32 * 1048576;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const MODEL = /\.(glb|gltf)$/i, ZIP = /\.zip$/i, COMPANION = /\.(bin|png|jpe?g|webp|ktx2)$/i, JUNK = /^(\.|thumbs\.db$|desktop\.ini$)/i;
 const TERMINAL = new Set(["done", "error", "skipped", "cancelled"]);
-const fmtMb = n => (n / 1048576).toFixed(n >= 10485760 ? 0 : 1).replace(".", ",") + " МБ";
-const fmtBig = n => n >= 1073741824 ? (n / 1073741824).toFixed(1).replace(".", ",") + " ГБ" : fmtMb(n);
+const fmtMb = n => (n / 1048576).toFixed(n >= 10485760 ? 0 : 1).replace(".", ",") + _t(" МБ");
+const fmtBig = n => n >= 1073741824 ? (n / 1073741824).toFixed(1).replace(".", ",") + _t(" ГБ") : fmtMb(n);
 const normName = s => String(s).replace(/\s+/g, " ").trim().toLowerCase();
 
 /* ---- IndexedDB: names and statuses of the queue (the files themselves cannot be kept: the browser asks for them again) ---- */
@@ -40,23 +40,23 @@ function create(api) {
   const busy = () => items.some(i => (i.kind !== "zip") && (i.status === "uploading" || i.status === "preview" || i.status === "queued"));
 
   /* ---------------- panel ---------------- */
-  const root = el("div", { id: "upq", class: "panel", hidden: "", role: "region", "aria-label": "Загрузка моделей" });
+  const root = el("div", { id: "upq", class: "panel", hidden: "", role: "region", "aria-label": _t("Загрузка моделей") });
   const head = el("div", { class: "upq-head" });
-  const title = el("b", { class: "upq-title", text: "Загрузка" });
+  const title = el("b", { class: "upq-title", text: _t("Загрузка") });
   const sum = el("div", { class: "meta mono upq-sum", role: "status" });
   const bar = el("progress", { max: "100", value: "0", class: "upq-bar" });
-  const toggle = el("button", { class: "ghost upq-tog", text: "—", title: "Свернуть", "aria-label": "Свернуть панель", "aria-expanded": "true" });
+  const toggle = el("button", { class: "ghost upq-tog", text: "—", title: _t("Свернуть"), "aria-label": _t("Свернуть панель"), "aria-expanded": "true" });
   const notice = el("div", { class: "upq-notice", hidden: "" });
   const ctrls = el("div", { class: "upq-ctrls" });
   const list = el("div", { class: "upq-list" });
-  const bPause = el("button", { class: "upq-pause", text: "Пауза" }), bCancel = el("button", { class: "danger", text: "Отменить всё" });
-  const bRetry = el("button", { text: "Повторить все ошибки" }), bClear = el("button", { class: "ghost", text: "Очистить готовые" });
+  const bPause = el("button", { class: "upq-pause", text: _t("Пауза") }), bCancel = el("button", { class: "danger", text: _t("Отменить всё") });
+  const bRetry = el("button", { text: _t("Повторить все ошибки") }), bClear = el("button", { class: "ghost", text: _t("Очистить готовые") });
   ctrls.append(bPause, bCancel, bRetry, bClear);
   head.append(el("div", { class: "upq-h1" }, title, toggle), sum, bar);
   root.append(head, notice, ctrls, list);
   document.body.append(root);
 
-  toggle.onclick = () => { collapsed = !collapsed; toggle.textContent = collapsed ? "+" : "—"; toggle.title = collapsed ? "Развернуть" : "Свернуть"; toggle.setAttribute("aria-expanded", String(!collapsed)); root.classList.toggle("collapsed", collapsed); };
+  toggle.onclick = () => { collapsed = !collapsed; toggle.textContent = collapsed ? "+" : "—"; toggle.title = collapsed ? _t("Развернуть") : _t("Свернуть"); toggle.setAttribute("aria-expanded", String(!collapsed)); root.classList.toggle("collapsed", collapsed); };
   bPause.onclick = () => setPaused(!paused);
   bCancel.onclick = cancelAll;
   bRetry.onclick = () => { for (const i of items) if (i.status === "error" && !i.fatal) retry(i); };
@@ -66,14 +66,14 @@ function create(api) {
   const rows = new Map();
   function statusText(i) {
     switch (i.status) {
-      case "queued": return i.waitMsg || "в очереди";
-      case "uploading": return i.waitMsg || ("загружается " + Math.round((i.pct || 0) * 100) + "%" + (i.speed ? " · " + (i.speed / 1048576).toFixed(1).replace(".", ",") + " МБ/с" : ""));
-      case "preview": return i.previewing ? "готовлю превью…" : "ждёт превью";
-      case "unpacking": return "распаковка на сервере" + (i.job ? ": " + i.job.done + " из " + i.job.total : "…");
-      case "done": return "готово ✓" + (i.note ? " · " + i.note : "");
-      case "error": return "ошибка: " + (i.err || "не получилось");
-      case "skipped": return "пропущен: " + (i.err || "");
-      case "cancelled": return "отменён";
+      case "queued": return i.waitMsg || _t("в очереди");
+      case "uploading": return i.waitMsg || (_t("загружается ") + Math.round((i.pct || 0) * 100) + "%" + (i.speed ? " · " + (i.speed / 1048576).toFixed(1).replace(".", ",") + _t(" МБ/с") : ""));
+      case "preview": return i.previewing ? _t("готовлю превью…") : _t("ждёт превью");
+      case "unpacking": return _t("распаковка на сервере") + (i.job ? ": " + i.job.done + _t(" из ") + i.job.total : "…");
+      case "done": return _t("готово ✓") + (i.note ? " · " + i.note : "");
+      case "error": return _t("ошибка: ") + (i.err || _t("не получилось"));
+      case "skipped": return _t("пропущен: ") + (i.err || "");
+      case "cancelled": return _t("отменён");
     }
     return "";
   }
@@ -81,7 +81,7 @@ function create(api) {
     let r = rows.get(i.id);
     if (!r) {
       const nm = el("span", { class: "upq-name" }), st = el("span", { class: "meta upq-st" }), pg = el("progress", { max: "100", value: "0", class: "upq-rowbar" });
-      const x = el("button", { class: "ghost upq-x", text: "✕", title: "Отменить", "aria-label": "Отменить" }), again = el("button", { class: "ghost upq-again", text: "↻", title: "Повторить", "aria-label": "Повторить" });
+      const x = el("button", { class: "ghost upq-x", text: "✕", title: _t("Отменить"), "aria-label": _t("Отменить") }), again = el("button", { class: "ghost upq-again", text: "↻", title: _t("Повторить"), "aria-label": _t("Повторить") });
       x.onclick = () => cancel(i); again.onclick = () => retry(i);
       r = { root: el("div", { class: "upq-row" }, el("div", { class: "upq-main" }, nm, st, pg), x, again), nm, st, pg, x, again }; rows.set(i.id, r);
     }
@@ -101,17 +101,17 @@ function create(api) {
     const bytes = counted.reduce((a, i) => a + (i.size || 0), 0), got = counted.reduce((a, i) => a + (i.status === "done" || i.status === "preview" || i.status === "unpacking" ? i.size : (i.status === "uploading" ? i.size * (i.pct || 0) : 0)), 0);
     let eta = "";
     const now = performance.now(), el_ = now - t0 - pausedMs - (paused ? now - pausedAt : 0);
-    if (live().length && got > 0 && el_ > 1500) { const left = (bytes - got) / (got / el_) / 1000; eta = left < 45 ? " · осталось меньше минуты" : " · осталось ~" + Math.round(left / 60) + " мин"; }
-    return { done, total, bytes, got, text: done + " из " + total + " · " + fmtBig(got) + " из " + fmtBig(bytes) + (live().length ? eta : "") };
+    if (live().length && got > 0 && el_ > 1500) { const left = (bytes - got) / (got / el_) / 1000; eta = left < 45 ? _t(" · осталось меньше минуты") : _t(" · осталось ~") + Math.round(left / 60) + _t(" мин"); }
+    return { done, total, bytes, got, text: done + _t(" из ") + total + " · " + fmtBig(got) + _t(" из ") + fmtBig(bytes) + (live().length ? eta : "") };
   }
   function render() {
     const any = items.length || !notice.hidden;
     root.hidden = !any; if (!any) return;
     const s = summary(), errs = items.filter(i => i.status === "error").length, running = live().length > 0;
-    title.textContent = running ? (paused ? "Загрузка на паузе" : netDown ? "Нет связи — жду" : "Загрузка моделей") : "Загрузка завершена";
-    sum.textContent = items.length ? s.text + (errs ? " · ошибок: " + errs : "") : "";
+    title.textContent = running ? (paused ? _t("Загрузка на паузе") : netDown ? _t("Нет связи — жду") : _t("Загрузка моделей")) : _t("Загрузка завершена");
+    sum.textContent = items.length ? s.text + (errs ? _t(" · ошибок: ") + errs : "") : "";
     bar.hidden = !items.length; bar.value = s.bytes ? Math.round(s.got / s.bytes * 100) : (running ? 0 : 100);
-    bPause.textContent = paused ? "Продолжить" : "Пауза"; bPause.hidden = !running; bCancel.hidden = !running;
+    bPause.textContent = paused ? _t("Продолжить") : _t("Пауза"); bPause.hidden = !running; bCancel.hidden = !running;
     bRetry.hidden = !items.some(i => i.status === "error" && !i.fatal); bClear.hidden = !items.some(i => ["done", "skipped", "cancelled"].includes(i.status));
     ctrls.hidden = !items.length;
     if (listDirty) {
@@ -120,7 +120,7 @@ function create(api) {
       const shown = sorted.slice(0, MAX_ROWS), keep = new Set(shown.map(i => i.id));
       for (const [id, r] of rows) if (!keep.has(id)) { r.root.remove(); rows.delete(id); }
       list.replaceChildren(...shown.map(paintRow));
-      if (sorted.length > MAX_ROWS) list.append(el("div", { class: "meta upq-more", text: "…и ещё " + (sorted.length - MAX_ROWS) }));
+      if (sorted.length > MAX_ROWS) list.append(el("div", { class: "meta upq-more", text: _t("…и ещё ") + (sorted.length - MAX_ROWS) }));
     } else for (const i of items) if (rows.has(i.id)) paintRow(i);
   }
 
@@ -147,11 +147,11 @@ function create(api) {
     const pending = rec.items.filter(i => !TERMINAL.has(i.status)), done = rec.items.filter(i => i.status === "done");
     if (!pending.length) { idb.put(null); return; }
     resume = { pending, done: new Set(done.map(i => i.rel.join("/") + "|" + i.size)) };
-    showNotice("Загрузка была прервана: " + pending.length + " " + plural(pending.length) + " не загружены — выберите их снова, чтобы продолжить (браузер не позволяет открыть файлы без вашего выбора). Уже загруженные пропустятся автоматически.",
-      [["Выбрать файлы…", () => pickFiles(), "primary"], ["Выбрать папку…", () => pickFolder()], ["Закрыть", () => { resume = null; showNotice(""); idb.put(null); render(); }, "ghost"]]);
+    showNotice(_t("Загрузка была прервана: ") + pending.length + " " + plural(pending.length) + _t(" не загружены — выберите их снова, чтобы продолжить (браузер не позволяет открыть файлы без вашего выбора). Уже загруженные пропустятся автоматически."),
+      [[_t("Выбрать файлы…"), () => pickFiles(), "primary"], [_t("Выбрать папку…"), () => pickFolder()], [_t("Закрыть"), () => { resume = null; showNotice(""); idb.put(null); render(); }, "ghost"]]);
     render();
   }
-  const plural = n => { const m = n % 100, k = n % 10; return (m > 10 && m < 20) ? "файлов" : k === 1 ? "файл" : (k >= 2 && k <= 4) ? "файла" : "файлов"; };
+  const plural = n => { const m = n % 100, k = n % 10; if (I18n.lang !== "ru") return n === 1 ? _t("файл") : _t("файлов"); return (m > 10 && m < 20) ? _t("файлов") : k === 1 ? _t("файл") : (k >= 2 && k <= 4) ? _t("файла") : _t("файлов"); };
 
   /* ---------------- choosing files ---------------- */
   const inFiles = el("input", { id: "upFiles", type: "file", multiple: "", accept: ".glb,.gltf,.bin,.png,.jpg,.jpeg,.webp,.zip", hidden: "" });
@@ -221,7 +221,7 @@ function create(api) {
     for (const x of list) {
       const n = x.rel[x.rel.length - 1];
       if (JUNK.test(n) || MODEL.test(n) || ZIP.test(n) || used.has(x)) continue;
-      const it = mk(x, "skip", { status: "skipped", err: COMPANION.test(n) ? "это часть .gltf, а самого .gltf в выборе нет" : "не 3D-модель (нужен .glb, .gltf или .zip)" });
+      const it = mk(x, "skip", { status: "skipped", err: COMPANION.test(n) ? _t("это часть .gltf, а самого .gltf в выборе нет") : _t("не 3D-модель (нужен .glb, .gltf или .zip)") });
       out.push(it);
     }
     return out;
@@ -253,28 +253,28 @@ function create(api) {
   }
   async function stage(list) {
     if (!list.length) return;
-    if (!api.canWrite()) { api.toast("Загружать модели может только редактор."); return; }
+    if (!api.canWrite()) { api.toast(_t("Загружать модели может только редактор.")); return; }
     api.focusUploads();
     const base = api.getFolder();
     let fresh = await classify(list, base);
     const models_ = fresh.filter(i => i.kind !== "skip");
-    if (!models_.length) { if (fresh.length) { items.push(...fresh); changed(true); } api.toast("В выбранном нет моделей: нужны файлы .glb, .gltf или .zip."); return; }
+    if (!models_.length) { if (fresh.length) { items.push(...fresh); changed(true); } api.toast(_t("В выбранном нет моделей: нужны файлы .glb, .gltf или .zip.")); return; }
 
     /* the interrupted run: what was uploaded then is skipped without asking */
     const resumed = resume; resume = null; if (resumed) showNotice("");
     for (const i of fresh) {
       if (i.status !== "queued") continue;
-      if (i.size > MAX_UPLOAD) { i.status = "error"; i.fatal = true; i.err = "больше " + Env.maxModelMb + " МБ — уменьшите модель (например, в Blender)"; continue; }
-      if (resumed && resumed.done.has(keyOf(i))) { i.status = "skipped"; i.err = "уже загружен раньше"; }
+      if (i.size > MAX_UPLOAD) { i.status = "error"; i.fatal = true; i.err = _t("больше ") + Env.maxModelMb + _t(" МБ — уменьшите модель (например, в Blender)"); continue; }
+      if (resumed && resumed.done.has(keyOf(i))) { i.status = "skipped"; i.err = _t("уже загружен раньше"); }
     }
     /* one warning for the whole queue */
     const big = fresh.filter(i => i.status === "queued" && i.size > BIG);
     if (big.length) {
       const sz = big.reduce((a, i) => a + i.size, 0);
-      const v = await ask("Большие модели", "В очереди " + big.length + " " + (big.length === 1 ? "файл" : "файлов") + " больше 30 МБ (" + fmtBig(sz) + "). У участников со слабым интернетом и на телефонах такие модели грузятся долго.",
-        [["Отмена", null, "ghost"], ["Без больших", "small"], ["Загрузить всё", "all", "primary"]]);
+      const v = await ask(_t("Большие модели"), _t("В очереди ") + big.length + " " + (big.length === 1 ? _t("файл") : _t("файлов")) + _t(" больше 30 МБ (") + fmtBig(sz) + _t("). У участников со слабым интернетом и на телефонах такие модели грузятся долго."),
+        [[_t("Отмена"), null, "ghost"], [_t("Без больших"), "small"], [_t("Загрузить всё"), "all", "primary"]]);
       if (v === null) return;
-      if (v === "small") for (const i of big) { i.status = "skipped"; i.err = "большой файл, не загружен"; }
+      if (v === "small") for (const i of big) { i.status = "skipped"; i.err = _t("большой файл, не загружен"); }
     }
     /* duplicates: asked once for the whole queue */
     const twins = new Map();
@@ -282,13 +282,13 @@ function create(api) {
     if (twins.size) {
       let p = resumed ? "skip" : policy;
       if (!p) {
-        p = await ask("Такие модели уже есть", twins.size + " " + (twins.size === 1 ? "модель" : "моделей") + " из выбранных уже лежит в библиотеке (то же название и размер в той же папке). Что сделать?",
-          [["Отмена", null, "ghost"], ["Пропустить дубликаты", "skip"], ["Загрузить копии", "copy"], ["Заменить", "replace", "primary"]]);
+        p = await ask(_t("Такие модели уже есть"), twins.size + " " + (twins.size === 1 ? _t("модель") : _t("моделей")) + _t(" из выбранных уже лежит в библиотеке (то же название и размер в той же папке). Что сделать?"),
+          [[_t("Отмена"), null, "ghost"], [_t("Пропустить дубликаты"), "skip"], [_t("Загрузить копии"), "copy"], [_t("Заменить"), "replace", "primary"]]);
         if (p === null) return;
         policy = p;
       }
       for (const [i, id] of twins) {
-        if (p === "skip") { i.status = "skipped"; i.err = "уже есть в библиотеке"; }
+        if (p === "skip") { i.status = "skipped"; i.err = _t("уже есть в библиотеке"); }
         else if (p === "replace") i.replaceId = id;
       }
     }
@@ -305,7 +305,7 @@ function create(api) {
   function cancel(i) {
     if (i.status === "uploading") { i.cancelled = true; i.ctl && i.ctl.abort && i.ctl.abort(); }
     else if (i.status === "queued") { i.status = "cancelled"; }
-    else if (i.status === "preview" && !i.previewing) { i.status = "done"; i.note = "без превью"; i.blob = null; }
+    else if (i.status === "preview" && !i.previewing) { i.status = "done"; i.note = _t("без превью"); i.blob = null; }
     changed(true);
   }
   function cancelAll() { paused = false; for (const i of items) if (["queued", "uploading", "preview"].includes(i.status)) cancel(i); changed(true); }
@@ -314,25 +314,25 @@ function create(api) {
   const errText = e => {
     const c = e && (e.code || e.message);
     switch (c) {
-      case "not_glb": return "это не .glb (другой формат или файл обрезан)";
-      case "broken": return "файл повреждён: модель не читается";
-      case "too_large": return "больше " + Env.maxModelMb + " МБ";
-      case "forbidden": return "загружать может только редактор";
-      case "too_many_models": return "в библиотеке слишком много моделей — удалите ненужные";
-      case "too_many_folders": return "слишком много папок";
-      case "gltf_missing": return "модель .gltf без своих файлов — экспортируйте в .glb";
-      case "bad_gltf": return "файл .gltf повреждён";
-      case "gltf_unsupported": return "в .gltf картинка неподдерживаемого формата — экспортируйте в .glb";
-      case "zip_unsafe": return "архив содержит небезопасные пути (../ или абсолютные) — отклонён";
-      case "bad_zip": return "архив повреждён или это не .zip";
-      case "zip64": return "архив больше 4 ГБ не поддерживается";
-      case "too_many_files": return "в архиве слишком много файлов";
-      case "encrypted": return "архив защищён паролем";
-      case "method": return "способ сжатия в архиве не поддерживается";
-      case "zip_bomb": return "файл в архиве распаковывается в больший размер, чем заявлено";
-      case "network": return "нет связи с сервером";
-      case "not_found": return "модель, которую нужно заменить, уже удалена";
-      default: return "не получилось загрузить";
+      case "not_glb": return _t("это не .glb (другой формат или файл обрезан)");
+      case "broken": return _t("файл повреждён: модель не читается");
+      case "too_large": return _t("больше ") + Env.maxModelMb + _t(" МБ");
+      case "forbidden": return _t("загружать может только редактор");
+      case "too_many_models": return _t("в библиотеке слишком много моделей — удалите ненужные");
+      case "too_many_folders": return _t("слишком много папок");
+      case "gltf_missing": return _t("модель .gltf без своих файлов — экспортируйте в .glb");
+      case "bad_gltf": return _t("файл .gltf повреждён");
+      case "gltf_unsupported": return _t("в .gltf картинка неподдерживаемого формата — экспортируйте в .glb");
+      case "zip_unsafe": return _t("архив содержит небезопасные пути (../ или абсолютные) — отклонён");
+      case "bad_zip": return _t("архив повреждён или это не .zip");
+      case "zip64": return _t("архив больше 4 ГБ не поддерживается");
+      case "too_many_files": return _t("в архиве слишком много файлов");
+      case "encrypted": return _t("архив защищён паролем");
+      case "method": return _t("способ сжатия в архиве не поддерживается");
+      case "zip_bomb": return _t("файл в архиве распаковывается в больший размер, чем заявлено");
+      case "network": return _t("нет связи с сервером");
+      case "not_found": return _t("модель, которую нужно заменить, уже удалена");
+      default: return _t("не получилось загрузить");
     }
   };
 
@@ -411,7 +411,7 @@ function create(api) {
           /* a 429 is "busy"; when the server cut a big upload short instead, it looks like a dropped connection - if the server answers, it was that */
           const busyNow = e.code === "busy" || e.status === 429 || (e.code === "network" && !i.cancelled && await serverUp());
           if (busyNow && ++waits <= 120) {   // the server is at its limit: wait and send again (about ten minutes at most)
-            i.waitMsg = "сервер занят, повторю через несколько секунд"; i.pct = 0; changed();
+            i.waitMsg = _t("сервер занят, повторю через несколько секунд"); i.pct = 0; changed();
             await sleep(Math.max(e.retryAfter || 0, 1) * 1000 + wait * 0.3 + Math.random() * 400); wait = Math.min(10000, wait * 1.5);
             if (i.cancelled) throw Object.assign(new Error("aborted"), { code: "aborted" });
             continue;
@@ -431,7 +431,7 @@ function create(api) {
       else if (e.code === "network") {
         i.attempts++;
         if (i.attempts > 8) { i.status = "error"; i.err = errText(e); }
-        else { i.status = "queued"; i.pct = 0; i.waitMsg = "жду соединения…"; goOffline(); }
+        else { i.status = "queued"; i.pct = 0; i.waitMsg = _t("жду соединения…"); goOffline(); }
       } else { i.status = "error"; i.err = errText(e); i.fatal = ["not_glb", "broken", "too_large", "gltf_missing", "forbidden", "zip_unsafe", "bad_zip", "zip64", "too_many_files", "encrypted", "method", "too_many_models"].includes(e.code); console.warn("upload", i.fileName, e); }
     } finally { active--; i.ctl = null; changed(true); pump(); }
   }
@@ -442,7 +442,7 @@ function create(api) {
     let wrap = null;
     try {
       const m = models.get(i.modelId);
-      if (!m) { i.status = "done"; i.note = "удалена"; return; }
+      if (!m) { i.status = "done"; i.note = _t("удалена"); return; }
       let broken = false;
       if (i.blob && i.size <= BIG) {
         try {
@@ -458,10 +458,10 @@ function create(api) {
       const { blob, size } = await Thumbs.renderThumb(wrap);
       const t = await Sync.uploadThumb(i.modelId, blob, api.mmOf(size));
       if (t && t.doc && models.has(i.modelId)) { api.setModel(i.modelId, t.doc); api.patchCard(i.modelId); }
-      i.status = "done"; if (i.replaceId) i.note = "заменена";
+      i.status = "done"; if (i.replaceId) i.note = _t("заменена");
     } catch (e) {
       console.warn("preview", i.fileName, e);
-      i.status = "done"; i.note = "без превью"; api.thumbFailed(i.modelId);
+      i.status = "done"; i.note = _t("без превью"); api.thumbFailed(i.modelId);
     } finally {
       if (wrap) Thumbs.disposeObject(wrap);
       i.blob = null; i.previewing = false; previewing = false; changed(true); pump();
@@ -477,8 +477,8 @@ function create(api) {
       if (m.error) { i.status = "error"; i.err = errText({ code: m.error }); i.fatal = true; }
       else {
         i.status = "done";
-        const parts = ["добавлено " + m.added]; if (m.duplicates) parts.push("дубликатов пропущено " + m.duplicates); if (m.skipped) parts.push("не моделей " + m.skipped);
-        if (m.failed) parts.push("ошибок " + m.failed);
+        const parts = [_t("добавлено ") + m.added]; if (m.duplicates) parts.push(_t("дубликатов пропущено ") + m.duplicates); if (m.skipped) parts.push(_t("не моделей ") + m.skipped);
+        if (m.failed) parts.push(_t("ошибок ") + m.failed);
         i.note = parts.join(" · "); i.failedList = m.failedList || [];
         if (m.failed) i.err = (m.failedList || []).slice(0, 3).map(f => f.path + ": " + errText({ code: f.code })).join("; ");
       }
@@ -488,7 +488,7 @@ function create(api) {
   }
   Sync.on("job.progress", onJob); Sync.on("job.done", onJob);
   setInterval(async () => {
-    for (const i of items) if (i.status === "unpacking" && i.jobId) { try { const j = await Sync.job(i.jobId); onJob(Object.assign({ t: j.finished ? "job.done" : "job.progress" }, j)); } catch (e) { if (e.code === "not_found") { i.status = "done"; i.note = "готово"; changed(true); pump(); } } }
+    for (const i of items) if (i.status === "unpacking" && i.jobId) { try { const j = await Sync.job(i.jobId); onJob(Object.assign({ t: j.finished ? "job.done" : "job.progress" }, j)); } catch (e) { if (e.code === "not_found") { i.status = "done"; i.note = _t("готово"); changed(true); pump(); } } }
   }, 4000).unref?.();
 
   setTimeout(loadInterrupted, 0);

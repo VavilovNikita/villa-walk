@@ -175,10 +175,10 @@ function reportOrphans(){
   const names=new Set(materials.keys()), pieces=new Set(), groups=new Set();
   for(const o of meshes){ pieces.add(o.name); groups.add(groupOf(o)); }
   const lost=[];
-  for(const d of paint.values()) if(!names.has(d.name)) lost.push("материал «"+d.name+"»");
+  for(const d of paint.values()) if(!names.has(d.name)) lost.push(_t("материал «")+d.name+"»");
   for(const d of parts.values()){
     const k=String(d.key||""), n=k.slice(k.indexOf(":")+1);
-    if(k.startsWith("piece:")?!pieces.has(n):k.startsWith("group:")?!groups.has(n):false) lost.push((k.startsWith("piece:")?"деталь «":"группа «")+n+"»");
+    if(k.startsWith("piece:")?!pieces.has(n):k.startsWith("group:")?!groups.has(n):false) lost.push((k.startsWith("piece:")?_t("деталь «"):_t("группа «"))+n+"»");
   }
   if(lost.length) console.warn("Перекраски без материала или детали в новой модели (в базе сохранены, не применяются): "+lost.length+"\n"+lost.join("\n"));
 }
@@ -215,7 +215,7 @@ function installHouse(gltf,v,isUpdate){
   renderCtx(true);
   rescueWalker();
   if(!houseShown){ houseShown=true; $("loading")?.remove(); setMode("orbit",true); }
-  if(isUpdate) toast("Модель дома обновлена");
+  if(isUpdate) toast(_t("Модель дома обновлена"));
 }
 async function loadHouse(v,isUpdate){
   houseV=v;
@@ -225,8 +225,8 @@ async function loadHouse(v,isUpdate){
     installHouse(gltf,v,isUpdate);
   }catch(err){
     console.error(err);
-    if(!houseShown) $("loading").textContent="Не удалось загрузить модель. Обновите страницу.";
-    else toast("Не удалось загрузить новую модель дома. Обновите страницу.");
+    if(!houseShown) $("loading").textContent=_t("Не удалось загрузить модель. Обновите страницу.");
+    else toast(_t("Не удалось загрузить новую модель дома. Обновите страницу."));
   }
 }
 function onHouseVersion(v,isUpdate){ if(canWrite&&!$("houseHist").hidden&&Number.isInteger(v)) setTimeout(renderHist,300); if(Number.isInteger(v)&&v!==houseV&&(houseV===null||v>houseV)) loadHouse(v,isUpdate); }
@@ -267,7 +267,7 @@ const EYE=1.6, STEP=0.45;
    nothing is written to the database or sent to the others. With no floor within reach under the feet the walker keeps its height instead of dropping to 0. */
 const GHOST_KEY="villa.ghost";
 let ghost=true; try{ ghost=localStorage.getItem(GHOST_KEY)!=="0"; }catch{}
-function setGhost(v){ ghost=!!v; try{ localStorage.setItem(GHOST_KEY,ghost?"1":"0"); }catch{} $("bGhost").setAttribute("aria-pressed",ghost); toast(ghost?"Сквозь стены: включено":"Сквозь стены: выключено, стены держат"); }
+function setGhost(v){ ghost=!!v; try{ localStorage.setItem(GHOST_KEY,ghost?"1":"0"); }catch{} $("bGhost").setAttribute("aria-pressed",ghost); toast(ghost?_t("Сквозь стены: включено"):_t("Сквозь стены: выключено, стены держат")); }
 const ray=new THREE.Raycaster();
 function floorAt(x,feet,z){
   ray.set(new THREE.Vector3(x,feet+STEP+0.05,z),new THREE.Vector3(0,-1,0)); ray.far=STEP+3;
@@ -500,7 +500,7 @@ renderer.domElement.addEventListener("dblclick",e=>{
   if(mode!=="orbit"||placing||tool||(xf&&(xf.dragging()||xf.busy()))||e.pointerType==="touch") return;
   setNdc(e); const h=pickAt(false); if(h) setCenter(h.point);
 });
-function setCenterArm(v){ centerArm=!!v; const b=$("bCenter"); b.setAttribute("aria-pressed",centerArm); if(centerArm) toast("Нажмите на сцену: туда встанет центр вращения"); updateHint(); }
+function setCenterArm(v){ centerArm=!!v; const b=$("bCenter"); b.setAttribute("aria-pressed",centerArm); if(centerArm) toast(_t("Нажмите на сцену: туда встанет центр вращения")); updateHint(); }
 $("bCenter").onclick=()=>setCenterArm(!centerArm);
 /* a plain click (orbit) or the crosshair (walk, pointer locked) picks an item or a surface */
 function clickSelect(locked){
@@ -573,15 +573,15 @@ requestAnimationFrame(tick);
 function updateHint(){
   const h=$("hint"); h.textContent="";
   const add=(t,kbd)=>{ if(kbd){const k=document.createElement("kbd");k.textContent=kbd;h.append(k," ");} h.append(t+"   "); };
-  if(placing){ add(isTouch?"Наведите центр экрана и нажмите «Поставить»":"Кликните, куда поставить",""); add("отмена","Esc"); return; }
+  if(placing){ add(isTouch?_t("Наведите центр экрана и нажмите «Поставить»"):_t("Кликните, куда поставить"),""); add(_t("отмена"),"Esc"); return; }
   if(mode==="walk"){
-    if(isTouch){ add("Джойстик — идти, проведите пальцем — осмотреться, тап — выбрать стену или предмет"); return; }
-    if(document.pointerLockElement){ add("идти","WASD"); add("бегом","Shift"); add(tool?"применить — клик":"клик — выбрать"); if(!tool&&canWrite&&selected?.kind==="item") add("гизмо: прицел на ручку, клик и мышь"); add("освободить мышь","Esc"); }
-    else { add("Кликните по сцене, чтобы начать прогулку"); if(canWrite&&selected?.kind==="item"&&!tool) add("ручки гизмо можно тянуть мышью"); }
+    if(isTouch){ add(_t("Джойстик — идти, проведите пальцем — осмотреться, тап — выбрать стену или предмет")); return; }
+    if(document.pointerLockElement){ add(_t("идти"),"WASD"); add(_t("бегом"),"Shift"); add(tool?_t("применить — клик"):_t("клик — выбрать")); if(!tool&&canWrite&&selected?.kind==="item") add(_t("гизмо: прицел на ручку, клик и мышь")); add(_t("освободить мышь"),"Esc"); }
+    else { add(_t("Кликните по сцене, чтобы начать прогулку")); if(canWrite&&selected?.kind==="item"&&!tool) add(_t("ручки гизмо можно тянуть мышью")); }
   } else {
-    if(centerArm){ add("Нажмите на сцену — туда встанет центр вращения"); return; }
-    add(isTouch?"Палец — вращать, два пальца — приблизить, двойной тап (или «Центр») — центр вращения. Тап по стене или предмету — выбрать":"Мышь: вращать, колесо — приблизить (к курсору), правая кнопка — сдвинуть, двойной клик — центр вращения. Клик по стене или предмету — выбрать. Предмет можно тащить мышью");
-    if(canWrite&&!isTouch){ add("двигать · вращать · масштаб","G R S"); add("все клавиши","?"); }
+    if(centerArm){ add(_t("Нажмите на сцену — туда встанет центр вращения")); return; }
+    add(isTouch?_t("Палец — вращать, два пальца — приблизить, двойной тап (или «Центр») — центр вращения. Тап по стене или предмету — выбрать"):_t("Мышь: вращать, колесо — приблизить (к курсору), правая кнопка — сдвинуть, двойной клик — центр вращения. Клик по стене или предмету — выбрать. Предмет можно тащить мышью"));
+    if(canWrite&&!isTouch){ add(_t("двигать · вращать · масштаб"),"G R S"); add(_t("все клавиши"),"?"); }
   }
 }
 
@@ -618,7 +618,7 @@ function refreshHl(){ for(const b of hlBoxes) if(b.update) b.update(); }
 function el(tag,attrs={},...kids){ const e=document.createElement(tag); for(const[k,v]of Object.entries(attrs)){ if(v===null||v===undefined) continue; if(k==="on") for(const[ev,fn]of Object.entries(v)) e.addEventListener(ev,fn); else if(k==="text") e.textContent=v; else e.setAttribute(k,v);} e.append(...kids.filter(Boolean)); return e; }
 
 /* paint targets: a whole material, one wall (group of meshes) or a single mesh */
-const SCOPES=[["all","Все такие"],["group","Эта стена"],["piece","Этот кусок"]];
+const SCOPES=[["all",_t("Все такие")],["group",_t("Эта стена")],["piece",_t("Этот кусок")]];
 function targetFor(sc,mesh,name){
   if(sc==="group"&&mesh) return {scope:"group",key:"group:"+groupOf(mesh),label:groupOf(mesh).replace(/_/g," "),name,mesh};
   if(sc==="piece"&&mesh) return {scope:"piece",key:"piece:"+mesh.name,label:mesh.name.replace(/_/g," "),name,mesh};
@@ -626,7 +626,7 @@ function targetFor(sc,mesh,name){
 }
 const targetDoc=t=>t.scope==="all"?paint.get(keyOf(t.name)):parts.get(partDocId(t.key));
 const snap=t=>{ const d=targetDoc(t); return d?{color:d.color,finish:d.finish||null,tex:d.tex||null}:null; };
-function sendOk(ok){ if(!ok) toast("Нет связи: изменение не сохранится."); }
+function sendOk(ok){ if(!ok) toast(_t("Нет связи: изменение не сохранится.")); }
 let fromPicker=false;
 function partsByKey(){ const m=new Map(); for(const d of parts.values()) m.set(d.key,d); return m; }
 /* what a mesh looks like right now: a piece / wall override replaces the whole-material look, otherwise the material's own */
@@ -646,51 +646,51 @@ function texList(){
 }
 function texCard(src,{pressed,onClick,onInfo,onHand}){
   const s=Tex.defaultSize(src), tt=el("span",{class:"tt"}), u=Tex.thumbOf(src); if(u) tt.style.backgroundImage="url("+u+")";
-  const b=el("button",{class:"tcard","aria-pressed":String(!!pressed),title:Tex.nameOf(src)},tt,el("span",{class:"cn",text:Tex.nameOf(src)}),el("span",{class:"mono cd",text:s[0]+"×"+s[1]+" мм"}));
+  const b=el("button",{class:"tcard","aria-pressed":String(!!pressed),title:Tex.nameOf(src)},tt,el("span",{class:"cn",text:Tex.nameOf(src)}),el("span",{class:"mono cd",text:s[0]+"×"+s[1]+_t(" мм")}));
   b.dataset.k=Tex.srcKey(src); b.addEventListener("click",onClick);
   const root=el("div",{class:"card"},b);
-  if(onInfo) root.append(el("button",{class:"card-i ghost",text:"i",title:"О текстуре","aria-label":"О текстуре",on:{click:onInfo}}));
+  if(onInfo) root.append(el("button",{class:"card-i ghost",text:"i",title:_t("О текстуре"),"aria-label":_t("О текстуре"),on:{click:onInfo}}));
   if(onHand) root.append(el("div",{class:"ho-row"},Handoff.button(onHand)));
   return root;
 }
 /* o: {what, get() -> tex|null, finish() -> finish|null, apply(texOrNull, final, finish?, undoKey?)}.
    `final` = a finished gesture (saved and undoable), otherwise a live preview that is neither sent nor undoable */
 function texTab(o){
-  const box=el("div",{class:"textab"}), q=el("input",{type:"search",placeholder:"Поиск текстуры","aria-label":"Поиск текстуры",autocomplete:"off"}); q.value=texQuery;
+  const box=el("div",{class:"textab"}), q=el("input",{type:"search",placeholder:_t("Поиск текстуры"),"aria-label":_t("Поиск текстуры"),autocomplete:"off"}); q.value=texQuery;
   const grid=el("div",{class:"tgrid"}), params=el("div",{class:"tparams"});
   const fillGrid=()=>{ grid.textContent=""; const f=q.value.trim().toLowerCase(); let n=0;
     for(const s of texList()){ if(f&&!Tex.nameOf(s).toLowerCase().includes(f)) continue; n++;
       grid.append(texCard(s,{pressed:sameSrc(o.get(),s),onClick:()=>{ const c=o.get(); o.apply(Object.assign(srcOf(s),{rot:c?.rot||0,offMm:c?.offMm||[0,0],tint:c?.tint||null}),true); setBrushFrom(o.get()); },onInfo:()=>openTexInfo(s)})); }
-    if(!n) grid.append(el("div",{class:"meta empty",text:"Ничего не найдено."})); };
+    if(!n) grid.append(el("div",{class:"meta empty",text:_t("Ничего не найдено.")})); };
   q.oninput=()=>{ texQuery=q.value; fillGrid(); };
   let shown=null;
   const stamp=()=>JSON.stringify(o.get())+"|"+o.finish();
   const fillParams=()=>{
     const c=o.get(); shown=stamp(); params.textContent="";
-    if(!c||!Tex.exists(c)){ params.append(el("div",{class:"meta",text:"Выберите текстуру: она зальёт "+o.what+"."})); return; }
+    if(!c||!Tex.exists(c)){ params.append(el("div",{class:"meta",text:_t("Выберите текстуру: она зальёт ")+o.what+"."})); return; }
     const go=(patch,key)=>{ const cur=o.get(); if(cur) o.apply(Object.assign({},cur,patch),true,undefined,key); };
     const s=Tex.sizeOf(c), num=(v,label,on,extra)=>{ const i=el("input",Object.assign({type:"number",value:String(v),"aria-label":label},extra||{})); i.onchange=()=>{ const x=parseFloat(i.value); if(Number.isFinite(x)) on(x); else i.value=String(v); }; return i; };
-    const wI=num(s[0],"Ширина фрагмента, мм",x=>go({sizeMm:[clampMm(x),s[1]]},"size"),{min:"5",max:"20000",step:"10"});
-    const hI=num(s[1],"Высота фрагмента, мм",x=>go({sizeMm:[s[0],clampMm(x)]},"size"),{min:"5",max:"20000",step:"10"});
-    params.append(el("span",{class:"label",text:"Размер фрагмента, мм"}),el("div",{class:"row"},wI,el("span",{class:"meta",text:"×"}),hI,
-      c.sizeMm?el("button",{class:"ghost",text:"Как в библиотеке",on:{click:()=>{ const n=Object.assign({},o.get()); delete n.sizeMm; o.apply(n,true); }}}):null));
+    const wI=num(s[0],_t("Ширина фрагмента, мм"),x=>go({sizeMm:[clampMm(x),s[1]]},"size"),{min:"5",max:"20000",step:"10"});
+    const hI=num(s[1],_t("Высота фрагмента, мм"),x=>go({sizeMm:[s[0],clampMm(x)]},"size"),{min:"5",max:"20000",step:"10"});
+    params.append(el("span",{class:"label",text:_t("Размер фрагмента, мм")}),el("div",{class:"row"},wI,el("span",{class:"meta",text:"×"}),hI,
+      c.sizeMm?el("button",{class:"ghost",text:_t("Как в библиотеке"),on:{click:()=>{ const n=Object.assign({},o.get()); delete n.sizeMm; o.apply(n,true); }}}):null));
     const rot=c.rot||0, off=c.offMm||[0,0];
-    params.append(el("span",{class:"label",text:"Поворот"}),el("div",{class:"row"},
+    params.append(el("span",{class:"label",text:_t("Поворот")}),el("div",{class:"row"},
       el("button",{text:"⟲ 90°",on:{click:()=>go({rot:(rot+270)%360})}}),el("span",{class:"mono",text:rot+"°"}),el("button",{text:"⟳ 90°",on:{click:()=>go({rot:(rot+90)%360})}})));
     const shift=(ax,label)=>el("div",{class:"row"},el("span",{class:"meta",text:label}),
-      el("button",{class:"step",text:"−10","aria-label":label+": минус 10 мм",on:{click:()=>go({offMm:ax?[off[0],off[1]-10]:[off[0]-10,off[1]]},"off"+ax)}}),
-      num(off[ax],"Сдвиг "+label+", мм",x=>go({offMm:ax?[off[0],Math.round(x)]:[Math.round(x),off[1]]},"off"+ax),{step:"10"}),
-      el("button",{class:"step",text:"+10","aria-label":label+": плюс 10 мм",on:{click:()=>go({offMm:ax?[off[0],off[1]+10]:[off[0]+10,off[1]]},"off"+ax)}}));
-    params.append(el("span",{class:"label",text:"Сдвиг, мм (шаг 10)"}),shift(0,"X"),shift(1,"Y"));
-    params.append(el("span",{class:"label",text:"Тон (умножается на текстуру) и фактура"}));
+      el("button",{class:"step",text:"−10","aria-label":label+_t(": минус 10 мм"),on:{click:()=>go({offMm:ax?[off[0],off[1]-10]:[off[0]-10,off[1]]},"off"+ax)}}),
+      num(off[ax],_t("Сдвиг ")+label+_t(", мм"),x=>go({offMm:ax?[off[0],Math.round(x)]:[Math.round(x),off[1]]},"off"+ax),{step:"10"}),
+      el("button",{class:"step",text:"+10","aria-label":label+_t(": плюс 10 мм"),on:{click:()=>go({offMm:ax?[off[0],off[1]+10]:[off[0]+10,off[1]]},"off"+ax)}}));
+    params.append(el("span",{class:"label",text:_t("Сдвиг, мм (шаг 10)")}),shift(0,"X"),shift(1,"Y"));
+    params.append(el("span",{class:"label",text:_t("Тон (умножается на текстуру) и фактура")}));
     const pk=Picker.create({color:c.tint||"#ffffff",finish:o.finish(),showFinish:true,
       onInput:hex=>{ fromPicker=true; const cur=o.get(); if(cur) o.apply(Object.assign({},cur,{tint:hex}),false); fromPicker=false; },
       onChange:({color,finish})=>{ fromPicker=true; const cur=o.get(); if(cur) o.apply(Object.assign({},cur,{tint:color}),true,finish); fromPicker=false; shown=stamp(); }});
-    params.append(pk.el,el("div",{class:"row"},el("button",{class:"ghost",text:"Без оттенка",on:{click:()=>go({tint:null})}}),el("button",{class:"danger",text:"Убрать текстуру",on:{click:()=>o.apply(null,true)}})));
+    params.append(pk.el,el("div",{class:"row"},el("button",{class:"ghost",text:_t("Без оттенка"),on:{click:()=>go({tint:null})}}),el("button",{class:"danger",text:_t("Убрать текстуру"),on:{click:()=>o.apply(null,true)}})));
   };
   fillGrid(); fillParams();
   box.append(q,grid,params);
-  if(canWrite) box.append(el("button",{text:"＋ Новая текстура по фото…",on:{click:newTexture}}));
+  if(canWrite) box.append(el("button",{text:_t("＋ Новая текстура по фото…"),on:{click:newTexture}}));
   return {el:box,sync(){ const k=o.get()?Tex.srcKey(o.get()):""; grid.querySelectorAll(".tcard").forEach(b=>b.setAttribute("aria-pressed",String(!!k&&k===b.dataset.k))); if(!fromPicker&&shown!==stamp()) fillParams(); }};
 }
 
@@ -704,19 +704,19 @@ function renderCtx(soft){
     if(soft&&ctxS&&ctxS.sig===sig){ ctxS.update(); c.hidden=false; return; }
     c.hidden=false; c.textContent="";
     const t=targetFor(scope,selected.mesh,selected.name);
-    c.append(el("span",{class:"label",text:"Поверхность"}), el("h2",{text:selected.name}));
+    c.append(el("span",{class:"label",text:_t("Поверхность")}), el("h2",{text:_t(selected.name)}));
     const meta=el("div",{class:"meta mono"}); c.append(meta);
     const curOf=()=>{ const d=targetDoc(t); if(d) return {color:d.color,finish:d.finish||null,changed:true,tex:d.tex||null};
       if(t.scope==="all") return {color:m.orig,finish:null,changed:false,tex:null};
       const lk=lookOf(selected.mesh); return {color:lk.color,finish:null,changed:false,tex:lk.tex}; };
-    const upd=()=>{ const cur=curOf(), tx=cur.tex&&Tex.exists(cur.tex); meta.textContent=(t.scope==="all"?"":t.label+" · ")+(tx?"Текстура «"+Tex.nameOf(cur.tex)+"»":"Цвет "+cur.color.toUpperCase())+(cur.changed?"  · изменён":"  · как в модели"); return cur; };
+    const upd=()=>{ const cur=curOf(), tx=cur.tex&&Tex.exists(cur.tex); meta.textContent=(t.scope==="all"?"":t.label+" · ")+(tx?_t("Текстура «")+Tex.nameOf(cur.tex)+"»":_t("Цвет ")+cur.color.toUpperCase())+(cur.changed?_t("  · изменён"):_t("  · как в модели")); return cur; };
     const cur=upd(); let pk=null, tt=null;
     if(canWrite){
-      const seg=el("div",{class:"seg scope",role:"group","aria-label":"Что красим (V)"});
+      const seg=el("div",{class:"seg scope",role:"group","aria-label":_t("Что красим (V)")});
       for(const[v,l]of SCOPES){ const b=el("button",{text:l,title:l+" (V)","aria-pressed":String(scope===v)}); b.disabled=!selected.mesh&&v!=="all"; b.onclick=()=>{ scope=v; renderTools(); renderCtx(); }; seg.append(b); }
       c.append(seg);
-      c.append(el("div",{class:"seg",role:"group","aria-label":"Цвет или текстура"},
-        ...[["color","Цвет"],["tex","Текстура"]].map(([k,l])=>el("button",{text:l,"aria-pressed":String(ctxTab===k),on:{click:()=>{ ctxTab=k; renderCtx(); }}}))));
+      c.append(el("div",{class:"seg",role:"group","aria-label":_t("Цвет или текстура")},
+        ...[["color",_t("Цвет")],["tex",_t("Текстура")]].map(([k,l])=>el("button",{text:l,"aria-pressed":String(ctxTab===k),on:{click:()=>{ ctxTab=k; renderCtx(); }}}))));
       let before=snap(t);
       if(ctxTab==="color"){
         pk=Picker.create({color:cur.color,finish:cur.finish,showFinish:true,
@@ -724,26 +724,26 @@ function renderCtx(soft){
           onChange:({color,finish})=>{ fromPicker=true; pushUndo({t:"target",tgt:t,prev:before}); setTarget(t,color,finish,true); before=snap(t); fromPicker=false; }});
         c.append(pk.el);
       } else {
-        tt=texTab({what:"эту поверхность",get:()=>curOf().tex,finish:()=>curOf().finish,
+        tt=texTab({what:_t("эту поверхность"),get:()=>curOf().tex,finish:()=>curOf().finish,
           apply(next,final,fin,key){ if(final) pushUndo({t:"target",tgt:t,prev:before},key&&(t.scope+(t.key||t.name)+key)); setTex(t,next,final,fin); if(final) before=snap(t); }});
         c.append(tt.el);
       }
-      c.append(el("button",{class:"ghost",text:"Как было",on:{click:()=>{ pushUndo({t:"target",tgt:t,prev:snap(t)}); resetTarget(t,true); before=null; }}}));
+      c.append(el("button",{class:"ghost",text:_t("Как было"),on:{click:()=>{ pushUndo({t:"target",tgt:t,prev:snap(t)}); resetTarget(t,true); before=null; }}}));
     } else {
-      c.append(el("div",{class:"meta",text:"Режим просмотра: менять цвета и текстуры может только редактор."}));
+      c.append(el("div",{class:"meta",text:_t("Режим просмотра: менять цвета и текстуры может только редактор.")}));
     }
-    c.append(el("button",{class:"ghost",text:"Закрыть",on:{click:()=>select(null)}}));
+    c.append(el("button",{class:"ghost",text:_t("Закрыть"),on:{click:()=>select(null)}}));
     ctxS={sig,update(){ const k=upd(); if(pk&&!fromPicker) pk.set(k.color,k.finish); tt&&tt.sync(); }};
   } else if(selIds.size>1){
     const list=[...selIds].filter(i=>items.has(i)), sig=["multi",list.join(","),canWrite].join("|");
     if(soft&&ctxS&&ctxS.sig===sig){ c.hidden=false; return; }
     c.hidden=false; c.textContent="";
-    c.append(el("span",{class:"label",text:"Выбрано"}), el("h2",{text:"Предметов: "+list.length}));
+    c.append(el("span",{class:"label",text:_t("Выбрано")}), el("h2",{text:_t("Предметов: ")+list.length}));
     if(canWrite&&xf){
       c.append(xf.gizmoControls(), xf.groupPanel().el,
-        el("div",{class:"row"}, el("button",{text:"Копия",on:{click:()=>xf.duplicateSelection()}}), el("button",{class:"danger",text:"Удалить",on:{click:()=>xf.deleteSelection()}})));
-    } else c.append(el("div",{class:"meta",text:"Режим просмотра: менять предметы может только редактор."}));
-    c.append(el("button",{class:"ghost",text:"Снять выделение",title:"Alt+A",on:{click:()=>select(null)}}));
+        el("div",{class:"row"}, el("button",{text:_t("Копия"),on:{click:()=>xf.duplicateSelection()}}), el("button",{class:"danger",text:_t("Удалить"),on:{click:()=>xf.deleteSelection()}})));
+    } else c.append(el("div",{class:"meta",text:_t("Режим просмотра: менять предметы может только редактор.")}));
+    c.append(el("button",{class:"ghost",text:_t("Снять выделение"),title:"Alt+A",on:{click:()=>select(null)}}));
     ctxS={sig,update(){}};
   } else {
     const it=items.get(selected.id); if(!it){ c.hidden=true; return; }
@@ -752,41 +752,41 @@ function renderCtx(soft){
     const size=()=>{ const bb=new THREE.Box3().setFromObject(it.obj), sz=new THREE.Vector3(); bb.getSize(sz); return sz; };
     if(soft&&ctxS&&ctxS.sig===sig){ ctxS.update(); c.hidden=false; return; }
     c.hidden=false; c.textContent="";
-    const title=def?def.name:(mdl?.name||"3D-модель");
-    c.append(el("span",{class:"label",text:"Предмет"}), el("h2",{text:title}));
+    const title=def?def.name:(mdl?.name||_t("3D-модель"));
+    c.append(el("span",{class:"label",text:_t("Предмет")}), el("h2",{text:title}));
     const sizeMeta=el("div",{class:"meta mono"}); c.append(sizeMeta);
-    const showSize=()=>{ const sz=size(), tx=items.get(selected.id)?.doc.tex; sizeMeta.textContent=`${Math.round(sz.x*1000)} × ${Math.round(sz.z*1000)} × ${Math.round(sz.y*1000)} мм`+(tx&&Tex.exists(tx)?" · текстура «"+Tex.nameOf(tx)+"»":""); };
+    const showSize=()=>{ const sz=size(), tx=items.get(selected.id)?.doc.tex; sizeMeta.textContent=`${Math.round(sz.x*1000)} × ${Math.round(sz.z*1000)} × ${Math.round(sz.y*1000)}${_t(" мм")}`+(tx&&Tex.exists(tx)?_t(" · текстура «")+Tex.nameOf(tx)+"»":""); };
     showSize(); let pk=null, tt=null, xp=null;
     if(canWrite){
       c.append(el("div",{class:"row"},
-        el("button",{text:"⟲ 90°",title:"Повернуть (Shift+R)",on:{click:()=>rotateItem(selected.id,-Math.PI/2)}}),
-        el("button",{text:"⟳ 90°",title:"Повернуть (R)",on:{click:()=>rotateItem(selected.id,Math.PI/2)}}),
+        el("button",{text:"⟲ 90°",title:_t("Повернуть (Shift+R)"),on:{click:()=>rotateItem(selected.id,-Math.PI/2)}}),
+        el("button",{text:"⟳ 90°",title:_t("Повернуть (R)"),on:{click:()=>rotateItem(selected.id,Math.PI/2)}}),
         el("button",{text:"⟳ 15°",on:{click:()=>rotateItem(selected.id,Math.PI/12)}}),
-        el("button",{text:"Переместить",on:{click:()=>startPlacing({moveId:selected.id})}})));
+        el("button",{text:_t("Переместить"),on:{click:()=>startPlacing({moveId:selected.id})}})));
       const id=selected.id; let before=d;
-      if(xf){ xp=xf.panel(id); c.append(el("span",{class:"label",text:"Трансформация (G · R · S)"}), xf.gizmoControls(), xp.el); }
-      const itemTex=()=>texTab({what:def?"этот предмет":"эту модель (у неё должна быть развёртка UV)",get:()=>items.get(id)?.doc.tex||null,finish:()=>items.get(id)?.doc.finish||null,
+      if(xf){ xp=xf.panel(id); c.append(el("span",{class:"label",text:_t("Трансформация (G · R · S)")}), xf.gizmoControls(), xp.el); }
+      const itemTex=()=>texTab({what:def?_t("этот предмет"):_t("эту модель (у неё должна быть развёртка UV)"),get:()=>items.get(id)?.doc.tex||null,finish:()=>items.get(id)?.doc.finish||null,
         apply(next,final,fin,key){ const cd=items.get(id); if(!cd) return;
           if(final){ pushUndo({t:"item",id,prev:before},key&&(id+key)); commitItem(id,Object.assign({tex:next},fin!==undefined?{finish:fin}:{})); before=items.get(id)?.doc; }
           else syncItem(id,Object.assign({},cd.doc,{tex:next})); }});
       if(def){
-        c.append(el("div",{class:"seg",role:"group","aria-label":"Цвет или текстура"},
-          ...[["color","Цвет"],["tex","Текстура"]].map(([k,l])=>el("button",{text:l,"aria-pressed":String(ctxTab===k),on:{click:()=>{ ctxTab=k; renderCtx(); }}}))));
+        c.append(el("div",{class:"seg",role:"group","aria-label":_t("Цвет или текстура")},
+          ...[["color",_t("Цвет")],["tex",_t("Текстура")]].map(([k,l])=>el("button",{text:l,"aria-pressed":String(ctxTab===k),on:{click:()=>{ ctxTab=k; renderCtx(); }}}))));
         if(ctxTab==="color"){
-          c.append(el("span",{class:"label",text:"Цвет обивки / отделки"}));
+          c.append(el("span",{class:"label",text:_t("Цвет обивки / отделки")}));
           pk=Picker.create({color:d.color||def.color,finish:d.finish||null,showFinish:true,
             onInput:hex=>{ const cur=items.get(id); if(cur){ fromPicker=true; syncItem(id,Object.assign({},cur.doc,{color:hex,tex:null})); fromPicker=false; } },
             onChange:({color,finish})=>{ fromPicker=true; pushUndo({t:"item",id,prev:before}); commitItem(id,{color,finish,tex:null}); before=items.get(id)?.doc; fromPicker=false; }});
           c.append(pk.el);
         } else { tt=itemTex(); c.append(tt.el); }
       } else {
-        c.append(el("span",{class:"label",text:"Текстура модели"})); tt=itemTex(); c.append(tt.el);
+        c.append(el("span",{class:"label",text:_t("Текстура модели")})); tt=itemTex(); c.append(tt.el);
       }
       c.append(el("div",{class:"row"},
-        el("button",{text:"Копия",on:{click:()=>duplicateItem(selected.id)}}),
-        el("button",{class:"danger",text:"Удалить",title:"X",on:{click:()=>xf?xf.deleteSelection():removeItem(selected.id)}})));
+        el("button",{text:_t("Копия"),on:{click:()=>duplicateItem(selected.id)}}),
+        el("button",{class:"danger",text:_t("Удалить"),title:"X",on:{click:()=>xf?xf.deleteSelection():removeItem(selected.id)}})));
     }
-    c.append(el("button",{class:"ghost",text:"Закрыть",on:{click:()=>select(null)}}));
+    c.append(el("button",{class:"ghost",text:_t("Закрыть"),on:{click:()=>select(null)}}));
     ctxS={sig,update(){ showSize(); xp&&xp.update(); const cur=items.get(selected?.id)?.doc; if(pk&&cur&&!fromPicker) pk.set(cur.color||def.color,cur.finish||null); tt&&tt.sync(); }};
   }
 }
@@ -939,9 +939,9 @@ function renderPlaceBar(){
   if(!placing||!isTouch){ b?.remove(); return; }
   if(!b){ b=el("div",{id:"placeBar",class:"panel",style:"left:50%;transform:translateX(-50%);bottom:calc(64px + env(safe-area-inset-bottom,0px));padding:8px;display:flex;gap:6px"}); document.body.append(b); }
   b.textContent="";
-  b.append(el("button",{class:"primary",text:"Поставить",on:{click:()=>dropPlacing()}}),
+  b.append(el("button",{class:"primary",text:_t("Поставить"),on:{click:()=>dropPlacing()}}),
            el("button",{text:"⟳ 90°",on:{click:()=>{ if(placing.temp){placing.doc.r=((placing.doc.r||0)+Math.PI/2);placing.obj.rotation.y=placing.doc.r;} else rotateItem(placing.moveId,Math.PI/2); }}}),
-           el("button",{class:"ghost",text:"Отмена",on:{click:()=>cancelPlacing()}}));
+           el("button",{class:"ghost",text:_t("Отмена"),on:{click:()=>cancelPlacing()}}));
 }
 
 /* ---------------- library ---------------- */
@@ -952,14 +952,14 @@ const cards=new Map();                   // "up:id" -> {patch()}
 const thumbJobs={q:[],running:false,seen:new Set(),failed:new Set()};
 
 const libOpen=()=>!$("lib").classList.contains("collapsed");
-const triText=n=>n>=1e6?(n/1e6).toFixed(1).replace(".",",")+" млн треугольников":n>=1000?Math.round(n/1000)+" тыс. треугольников":n+" треугольников";
-const mbText=n=>(n/1048576).toFixed(n>=10485760?0:1).replace(".",",")+" МБ";
+const triText=n=>n>=1e6?(n/1e6).toFixed(1).replace(".",",")+_t(" млн треугольников"):n>=1000?Math.round(n/1000)+_t(" тыс. треугольников"):n+_t(" треугольников");
+const mbText=n=>(n/1048576).toFixed(n>=10485760?0:1).replace(".",",")+_t(" МБ");
 let compState={total:0,done:0};
 const compressing=m=>compState.total>0&&!m.compressedAt&&!m.compressError;
 function compressText(m){
-  if(m.liteFile&&m.compressedAt) return "Было "+mbText(m.sizeOrig)+" / "+triText(m.trisOrig)+" → стало "+mbText(m.sizeLite)+" / "+triText(m.trisLite)+(m.useOrig?". Сейчас отдаётся оригинал.":".");
-  if(m.compressError) return "Сжать не получилось, отдаётся оригинал ("+mbText(m.sizeOrig||m.sizeBytes||0)+"). Можно нажать «Пережать заново».";
-  return "Ещё не сжата: ждёт своей очереди ("+mbText(m.sizeOrig||m.sizeBytes||0)+").";
+  if(m.liteFile&&m.compressedAt) return _t("Было ")+mbText(m.sizeOrig)+" / "+triText(m.trisOrig)+_t(" → стало ")+mbText(m.sizeLite)+" / "+triText(m.trisLite)+(m.useOrig?_t(". Сейчас отдаётся оригинал."):".");
+  if(m.compressError) return _t("Сжать не получилось, отдаётся оригинал (")+mbText(m.sizeOrig||m.sizeBytes||0)+_t("). Можно нажать «Пережать заново».");
+  return _t("Ещё не сжата: ждёт своей очереди (")+mbText(m.sizeOrig||m.sizeBytes||0)+").";
 }
 /* library footer: the compression progress and, for the editor, the button that removes the old built-in furniture from the scene */
 let extrasRaf=0;
@@ -967,19 +967,19 @@ const builtinIds=()=>[...items.entries()].filter(([,h])=>h.doc.type==="builtin")
 function updateLibExtras(){
   if(extrasRaf) return; extrasRaf=requestAnimationFrame(()=>{ extrasRaf=0;
     const box=$("libStatus"); if(!box) return; box.textContent="";
-    if(canWrite&&compState.total>0) box.append(el("div",{class:"meta",id:"compProg",text:"Сжимаю модели: "+Math.min(compState.done+1,compState.total)+" из "+compState.total}));
+    if(canWrite&&compState.total>0) box.append(el("div",{class:"meta",id:"compProg",text:_t("Сжимаю модели: ")+Math.min(compState.done+1,compState.total)+_t(" из ")+compState.total}));
     const n=canWrite?builtinIds().length:0;
-    if(n) box.append(el("button",{class:"ghost",id:"bDelBuiltin",text:"Удалить базовые предметы из сцены ("+n+" шт.)",on:{click:askDeleteBuiltin}}));
+    if(n) box.append(el("button",{class:"ghost",id:"bDelBuiltin",text:_t("Удалить базовые предметы из сцены (")+n+_t(" шт.)"),on:{click:askDeleteBuiltin}}));
     box.hidden=!box.firstChild;
   });
 }
 function askDeleteBuiltin(){
   const ids=builtinIds(); if(!ids.length) return;
-  modal("Удалить базовые предметы?",[el("div",{text:"Из сцены будут убраны базовые предметы (диваны, кровати, столы и другая встроенная мебель): "+ids.length+" шт. Загруженные модели не затрагиваются. Это один шаг — Ctrl+Z вернёт всё обратно."})],
-    [{label:"Отмена",cls:"ghost"},{label:"Удалить ("+ids.length+")",cls:"danger",run:()=>{
+  modal(_t("Удалить базовые предметы?"),[el("div",{text:_t("Из сцены будут убраны базовые предметы (диваны, кровати, столы и другая встроенная мебель): ")+ids.length+_t(" шт. Загруженные модели не затрагиваются. Это один шаг — Ctrl+Z вернёт всё обратно.")})],
+    [{label:_t("Отмена"),cls:"ghost"},{label:_t("Удалить (")+ids.length+")",cls:"danger",run:()=>{
       const list=builtinIds(); if(!list.length) return;
       pushUndo({t:"multi",ops:list.map(id=>({id,prev:items.get(id).doc}))});
-      removeMany(list); toast("Удалено базовых предметов: "+list.length+". Ctrl+Z — вернуть.");
+      removeMany(list); toast(_t("Удалено базовых предметов: ")+list.length+_t(". Ctrl+Z — вернуть."));
     }}]);
 }
 
@@ -1040,23 +1040,23 @@ function bindSpin(root,box,make){
 }
 
 function placeholder(failed){
-  return el("div",{class:"ph"},cubeIcon(),el("span",{text:failed?"Нет превью":"Готовлю превью…"}));
+  return el("div",{class:"ph"},cubeIcon(),el("span",{text:failed?_t("Нет превью"):_t("Готовлю превью…")}));
 }
 /* one grid card. src() -> url | null, failed() -> bool, dims() -> [w,d,h] | null */
 function makeCard({id,kind,name,dims,extra,path,num,src,failed,onPlace,onInfo,onSelect,selected:isSel,build,picked,onPick,onHand}){
   const thumb=el("div",{class:"thumb"});
-  const numEl=num?el("span",{class:"cnum mono",title:"Номер модели в папке"}):null; if(numEl) thumb.append(numEl);   // bottom-left of the picture: the mark (top-left) and the "i" (top-right) stay free
-  const main=el("button",{class:"card-main",title:"Поставить в сцену"},thumb,el("b",{class:"cn"}),el("span",{class:"mono cd"}),extra?el("span",{class:"mono ce"}):null,path?el("span",{class:"cp"}):null);
-  const info=el("button",{class:"card-i ghost",text:"i",title:"Предпросмотр","aria-label":"Предпросмотр"});
+  const numEl=num?el("span",{class:"cnum mono",title:_t("Номер модели в папке")}):null; if(numEl) thumb.append(numEl);   // bottom-left of the picture: the mark (top-left) and the "i" (top-right) stay free
+  const main=el("button",{class:"card-main",title:_t("Поставить в сцену")},thumb,el("b",{class:"cn"}),el("span",{class:"mono cd"}),extra?el("span",{class:"mono ce"}):null,path?el("span",{class:"cp"}):null);
+  const info=el("button",{class:"card-i ghost",text:"i",title:_t("Предпросмотр"),"aria-label":_t("Предпросмотр")});
   const root=el("div",{class:"card"},main,info);
   if(onHand) root.append(el("div",{class:"ho-row"},Handoff.button(onHand)));   // "Передать" under the card: the model goes into the other editor's hands
   /* the "Выбрано" mark: a checkbox for the editor (a button, so that the scene's hotkeys keep working after a click), a badge for a viewer */
   let mark=null;
   if(picked){
     if(canWrite){
-      mark=el("button",{class:"card-pick",role:"checkbox",title:"Выбрано","aria-label":"Выбрано"},el("span",{text:"✓","aria-hidden":"true"}));
+      mark=el("button",{class:"card-pick",role:"checkbox",title:_t("Выбрано"),"aria-label":_t("Выбрано")},el("span",{text:"✓","aria-hidden":"true"}));
       mark.onclick=async e=>{ e.stopPropagation(); if(mark.dataset.busy) return; mark.dataset.busy="1"; await onPick(!picked()); delete mark.dataset.busy; };
-    } else mark=el("span",{class:"card-ok",role:"img",title:"Выбрано","aria-label":"Выбрано",text:"✓"});
+    } else mark=el("span",{class:"card-ok",role:"img",title:_t("Выбрано"),"aria-label":_t("Выбрано"),text:"✓"});
     root.append(mark);
   }
   const patch=()=>{
@@ -1075,7 +1075,7 @@ function makeCard({id,kind,name,dims,extra,path,num,src,failed,onPlace,onInfo,on
       thumb.prepend(im);
     } else { thumb.querySelectorAll("img").forEach(n=>n.remove()); const f=failed(); const p=thumb.querySelector(".ph"); if(!p||p.dataset.f!==String(f)){ p?.remove(); const n=placeholder(f); n.dataset.f=String(f); thumb.prepend(n); } }
   };
-  main.title=canWrite?"Поставить в сцену"+(onSelect?" (Shift+клик — выделить)":""):"Предпросмотр";
+  main.title=canWrite?_t("Поставить в сцену")+(onSelect?_t(" (Shift+клик — выделить)"):""):_t("Предпросмотр");
   main.onclick=e=>{ if(onSelect&&canWrite&&e.shiftKey){ e.preventDefault(); onSelect(); return; } (canWrite?onPlace:onInfo)(); }; info.onclick=onInfo;
   if(isSel) root.classList.add("sel");
   bindSpin(root,thumb,build);
@@ -1099,12 +1099,12 @@ const folderPath=id=>folderChain(id).map(f=>folders.get(f).name).join(" › ");
 const modelsIn=id=>[...models.entries()].filter(([,m])=>folderOf(m)===id).map(([k])=>k);
 const treeModels=id=>{ const set=new Set(folderTree(id)); return [...models.entries()].filter(([,m])=>set.has(folderOf(m))).map(([k])=>k); };
 const sceneUses=list=>{ const set=new Set(list); let n=0; for(const h of items.values()) if(h.doc.model&&set.has(h.doc.model)) n++; return n; };
-const plural=(n,a,b,c)=>{ const m=n%100, k=n%10; return n+" "+((m>10&&m<20)?c:k===1?a:(k>=2&&k<=4)?b:c); };
-const modelsWord=n=>plural(n,"модель","модели","моделей");
+const plural=(n,a,b,c)=>{ const m=n%100, k=n%10; return n+" "+(I18n.lang!=="ru"?(n===1?a:c):(m>10&&m<20)?c:k===1?a:(k>=2&&k<=4)?b:c); };
+const modelsWord=n=>plural(n,_t("модель"),_t("модели"),_t("моделей"));
 let libRaf=0;
 const scheduleLib=()=>{ if(libRaf) return; libRaf=requestAnimationFrame(()=>{ libRaf=0; renderLib(); }); };
-const FOLDER_ERR={forbidden:"Менять папки может только редактор.",too_deep:"Папки вкладываются не глубже трёх уровней.",cycle:"Нельзя переместить папку внутрь самой себя.",too_many_folders:"Слишком много папок.",in_use:"Модели используются в сцене.",network:"Нет связи с сервером."};
-const folderErr=e=>FOLDER_ERR[e&&e.code]||"Не получилось выполнить действие.";
+const FOLDER_ERR={forbidden:_t("Менять папки может только редактор."),too_deep:_t("Папки вкладываются не глубже трёх уровней."),cycle:_t("Нельзя переместить папку внутрь самой себя."),too_many_folders:_t("Слишком много папок."),in_use:_t("Модели используются в сцене."),network:_t("Нет связи с сервером.")};
+const folderErr=e=>FOLDER_ERR[e&&e.code]||_t("Не получилось выполнить действие.");
 
 /* in-page dialog: title, body nodes, buttons [{label,cls,run}] (run returns false to keep the dialog open); Esc / click outside = cancel */
 function modal(title,body,buttons,{onCancel}={}){
@@ -1124,9 +1124,9 @@ function modal(title,body,buttons,{onCancel}={}){
 /* asks for a folder name; resolves to the trimmed name or null */
 function askFolderName(title,initial){
   return new Promise(res=>{
-    const inp=el("input",{type:"text",maxlength:"60","aria-label":"Название папки",class:"pv-name",value:initial||""});
+    const inp=el("input",{type:"text",maxlength:"60","aria-label":_t("Название папки"),class:"pv-name",value:initial||""});
     const save=()=>{ const n=inp.value.trim().slice(0,60); if(!n) return false; res(n); };
-    const d=modal(title,[inp],[{label:"Отмена",cls:"ghost",run:()=>res(null)},{label:"Сохранить",cls:"primary",run:save}],{onCancel:()=>res(null)});
+    const d=modal(title,[inp],[{label:_t("Отмена"),cls:"ghost",run:()=>res(null)},{label:_t("Сохранить"),cls:"primary",run:save}],{onCancel:()=>res(null)});
     inp.onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); d.root.querySelector(".primary").click(); } };
     inp.select();
   });
@@ -1136,15 +1136,15 @@ function pickFolder(title,bad){
   return new Promise(res=>{
     let d; const list=el("div",{class:"fp-list"}), choose=v=>{ res(v); d.close(); };
     const row=(id,label,depth)=>{ const dis=id!==null&&bad&&bad(id); const b=el("button",{class:"fp-row",text:label,"data-folder":id===null?"root":id,disabled:dis?"":null}); b.style.paddingLeft=(10+depth*16)+"px"; b.onclick=()=>choose(id); list.append(b); };
-    row(null,"Все модели (корень)",0);
+    row(null,_t("Все модели (корень)"),0);
     const walk=(parent,depth)=>{ for(const id of folderKids(parent)){ row(id,"📁 "+folders.get(id).name,depth); walk(id,depth+1); } };
     walk(null,1);
-    d=modal(title,[list],[{label:"Отмена",cls:"ghost",run:()=>res(undefined)}],{onCancel:()=>res(undefined)});
+    d=modal(title,[list],[{label:_t("Отмена"),cls:"ghost",run:()=>res(undefined)}],{onCancel:()=>res(undefined)});
   });
 }
 async function moveModelsTo(ids,dest){
   ids=ids.filter(i=>models.has(i)&&folderOf(models.get(i))!==dest); if(!ids.length) return;
-  try{ await Sync.moveModels(ids,dest); libSel.clear(); toast("Перенесено: "+modelsWord(ids.length)+" → "+(dest?folders.get(dest)?.name||"папку":"Все модели")); }
+  try{ await Sync.moveModels(ids,dest); libSel.clear(); toast(_t("Перенесено: ")+modelsWord(ids.length)+" → "+(dest?folders.get(dest)?.name||_t("папку"):_t("Все модели"))); }
   catch(e){ toast(folderErr(e)); }
 }
 function folderMenu(anchor,list){
@@ -1158,32 +1158,32 @@ function folderMenu(anchor,list){
   m.querySelector("button")?.focus();
 }
 async function newFolder(parent){
-  if(folderDepth(parent)>=MAX_FOLDER_DEPTH){ toast("Папки вкладываются не глубже трёх уровней."); return; }
-  const n=await askFolderName("Новая папка"+(parent?" в «"+folders.get(parent).name+"»":""),""); if(!n) return;
+  if(folderDepth(parent)>=MAX_FOLDER_DEPTH){ toast(_t("Папки вкладываются не глубже трёх уровней.")); return; }
+  const n=await askFolderName(_t("Новая папка")+(parent?_t(" в «")+folders.get(parent).name+"»":""),""); if(!n) return;
   try{ const r=await Sync.addFolder(n,parent); if(r?.id&&r.doc) folders.set(r.id,r.doc); renderLib(); }catch(e){ toast(folderErr(e)); }
 }
 async function renameFolder(id){
-  const f=folders.get(id); if(!f) return; const n=await askFolderName("Переименовать папку",f.name); if(!n||n===f.name) return;
+  const f=folders.get(id); if(!f) return; const n=await askFolderName(_t("Переименовать папку"),f.name); if(!n||n===f.name) return;
   try{ const r=await Sync.patchFolder(id,{name:n}); if(r?.doc) folders.set(id,r.doc); renderLib(); }catch(e){ toast(folderErr(e)); }
 }
 async function moveFolder(id){
   const sub=new Set(folderTree(id)), h=folderHeight(id);
-  const dest=await pickFolder("Переместить «"+folders.get(id).name+"» в…",t=>sub.has(t)||folderDepth(t)+h>MAX_FOLDER_DEPTH); if(dest===undefined) return;
+  const dest=await pickFolder(_t("Переместить «")+folders.get(id).name+_t("» в…"),t=>sub.has(t)||folderDepth(t)+h>MAX_FOLDER_DEPTH); if(dest===undefined) return;
   try{ await Sync.patchFolder(id,{parent:dest}); }catch(e){ toast(folderErr(e)); }
 }
 /* delete: models go to the parent folder, or are deleted together with the folder (only if none of them is in the scene) */
 function deleteFolder(id){
   const f=folders.get(id); if(!f) return; const inside=treeModels(id), used=sceneUses(inside), subs=folderTree(id).length-1;
-  const info=el("div",{},"Папка «"+f.name+"»: "+modelsWord(inside.length)+(subs?", вложенных папок: "+subs:"")+(inside.length?"; в сцене они используются в предметах: "+used+".":"."));
-  const del=used?null:{label:"Удалить вместе с моделями",cls:"danger",run:async()=>{ try{ await Sync.removeFolder(id,"models"); }catch(e){ if(e.code==="in_use") return (msgBox.textContent="Нельзя удалить: модели используются в сцене."),false; throw e; } }};
-  const body=[info]; if(used) body.push(el("div",{class:"meta",text:"«Удалить вместе с моделями» недоступно: эти модели стоят в сцене ("+used+"). Сначала уберите такие предметы или перенесите модели."}));
+  const info=el("div",{},_t("Папка «")+f.name+"»: "+modelsWord(inside.length)+(subs?_t(", вложенных папок: ")+subs:"")+(inside.length?_t("; в сцене они используются в предметах: ")+used+".":"."));
+  const del=used?null:{label:_t("Удалить вместе с моделями"),cls:"danger",run:async()=>{ try{ await Sync.removeFolder(id,"models"); }catch(e){ if(e.code==="in_use") return (msgBox.textContent=_t("Нельзя удалить: модели используются в сцене.")),false; throw e; } }};
+  const body=[info]; if(used) body.push(el("div",{class:"meta",text:_t("«Удалить вместе с моделями» недоступно: эти модели стоят в сцене (")+used+_t("). Сначала уберите такие предметы или перенесите модели.")}));
   let msgBox=null;
-  const d=modal("Удалить папку?",body,[{label:"Отмена",cls:"ghost"},{label:"Переместить модели в родительскую папку",cls:"primary",run:async()=>{ await Sync.removeFolder(id,"move"); }},...(del?[del]:[])]);
+  const d=modal(_t("Удалить папку?"),body,[{label:_t("Отмена"),cls:"ghost"},{label:_t("Переместить модели в родительскую папку"),cls:"primary",run:async()=>{ await Sync.removeFolder(id,"move"); }},...(del?[del]:[])]);
   msgBox=d.msg;
 }
 function renameInline(card,id){
   const nameEl=card.querySelector(".cn"), f=folders.get(id); if(!f||!canWrite) return;
-  const inp=el("input",{type:"text",maxlength:"60","aria-label":"Название папки",class:"f-rename",value:f.name}); let finished=false;
+  const inp=el("input",{type:"text",maxlength:"60","aria-label":_t("Название папки"),class:"f-rename",value:f.name}); let finished=false;
   const end=async save=>{ if(finished) return; finished=true; const n=inp.value.trim().slice(0,60); if(save&&n&&n!==f.name){ try{ const r=await Sync.patchFolder(id,{name:n}); if(r?.doc) folders.set(id,r.doc); }catch(e){ toast(folderErr(e)); } } renderLib(); };
   inp.onkeydown=e=>{ e.stopPropagation(); if(e.key==="Enter"){ e.preventDefault(); end(true); } else if(e.key==="Escape"){ end(false); } };
   inp.onblur=()=>end(true); inp.onclick=e=>e.stopPropagation(); inp.ondblclick=e=>e.stopPropagation();
@@ -1193,15 +1193,15 @@ const FOLDER_SVG='<svg viewBox="0 0 24 24" width="34" height="34" fill="none" st
 function folderCard(id){
   const f=folders.get(id), n=treeModels(id).length;
   const ic=el("div",{class:"thumb fthumb"}); ic.innerHTML=FOLDER_SVG;
-  const main=el("button",{class:"card-main",title:"Открыть папку"},ic,el("b",{class:"cn",text:f.name}),el("span",{class:"mono cd",text:modelsWord(n)}));
+  const main=el("button",{class:"card-main",title:_t("Открыть папку")},ic,el("b",{class:"cn",text:f.name}),el("span",{class:"mono cd",text:modelsWord(n)}));
   const root=el("div",{class:"card fcard","data-folder":id,"data-drop":id},main);
   let openT=0;
   const open=()=>{ libFolder=id; libSel.clear(); libQuery=""; $("libSearch").value=""; renderLib(); };
   main.onclick=()=>{ clearTimeout(openT); if(canWrite) openT=setTimeout(open,240); else open(); };   // an editor may double-click the name to rename: the single click waits a moment
   if(canWrite){
     main.addEventListener("dblclick",e=>{ clearTimeout(openT); if(e.target.closest(".cn")){ e.preventDefault(); renameInline(root,id); } else open(); });
-    const more=el("button",{class:"card-i ghost",text:"⋯",title:"Действия с папкой","aria-label":"Действия с папкой","aria-haspopup":"menu",style:"font:600 16px/20px system-ui"});
-    more.onclick=e=>{ e.stopPropagation(); folderMenu(more,[["Переименовать",()=>renameInline(root,id)],["Переместить в…",()=>moveFolder(id)],["Удалить…",()=>deleteFolder(id),"danger"]]); };
+    const more=el("button",{class:"card-i ghost",text:"⋯",title:_t("Действия с папкой"),"aria-label":_t("Действия с папкой"),"aria-haspopup":"menu",style:"font:600 16px/20px system-ui"});
+    more.onclick=e=>{ e.stopPropagation(); folderMenu(more,[[_t("Переименовать"),()=>renameInline(root,id)],[_t("Переместить в…"),()=>moveFolder(id)],[_t("Удалить…"),()=>deleteFolder(id),"danger"]]); };
     root.append(more);
   }
   return root;
@@ -1215,7 +1215,7 @@ function bindModelDrag(card,id){
     const move=ev=>{
       if(!ghost){ if(Math.hypot(ev.clientX-x0,ev.clientY-y0)<7) return;
         ids=libSel.has(id)?[...libSel]:[id]; stopSpin();
-        ghost=el("div",{class:"drag-ghost",text:ids.length>1?modelsWord(ids.length):(models.get(id)?.name||"Модель")}); document.body.append(ghost); document.body.classList.add("dragging"); }
+        ghost=el("div",{class:"drag-ghost",text:ids.length>1?modelsWord(ids.length):(models.get(id)?.name||_t("Модель"))}); document.body.append(ghost); document.body.classList.add("dragging"); }
       ghost.style.left=(ev.clientX+12)+"px"; ghost.style.top=(ev.clientY+12)+"px";
       const t=document.elementFromPoint(ev.clientX,ev.clientY)?.closest("[data-drop]")||null;
       if(t!==over){ over?.classList.remove("drop"); over=t; over?.classList.add("drop"); }
@@ -1232,35 +1232,35 @@ function bindModelDrag(card,id){
 }
 function crumbBar(){
   const bar=el("div",{class:"crumbs"});
-  if(libFolder) bar.append(el("button",{class:"ghost crumb-back",text:"← Назад",title:"На уровень выше",on:{click:()=>{ libFolder=folders.get(libFolder)?.parent||null; libSel.clear(); renderLib(); }}}));
-  const nav=el("nav",{class:"crumb-nav","aria-label":"Путь"});
+  if(libFolder) bar.append(el("button",{class:"ghost crumb-back",text:_t("← Назад"),title:_t("На уровень выше"),on:{click:()=>{ libFolder=folders.get(libFolder)?.parent||null; libSel.clear(); renderLib(); }}}));
+  const nav=el("nav",{class:"crumb-nav","aria-label":_t("Путь")});
   const crumb=(id,label,last)=>{ const b=el("button",{class:"ghost crumb"+(last?" cur":""),text:label,"data-drop":id===null?"root":id,on:{click:()=>{ libFolder=id; libSel.clear(); renderLib(); }}}); if(last) b.setAttribute("aria-current","page"); nav.append(b); };
   const chain=folderChain(libFolder);
-  crumb(null,"Все модели",!chain.length);
+  crumb(null,_t("Все модели"),!chain.length);
   chain.forEach((fid,i)=>{ nav.append(el("span",{class:"sep",text:"›"})); crumb(fid,folders.get(fid).name,i===chain.length-1); });
   bar.append(nav);
-  if(canWrite) bar.append(el("button",{id:"bNewFolder",text:"+ Папка",title:folderDepth(libFolder)>=MAX_FOLDER_DEPTH?"Глубже трёх уровней нельзя":"Новая папка здесь",disabled:folderDepth(libFolder)>=MAX_FOLDER_DEPTH?"":null,on:{click:()=>newFolder(libFolder)}}));
+  if(canWrite) bar.append(el("button",{id:"bNewFolder",text:_t("+ Папка"),title:folderDepth(libFolder)>=MAX_FOLDER_DEPTH?_t("Глубже трёх уровней нельзя"):_t("Новая папка здесь"),disabled:folderDepth(libFolder)>=MAX_FOLDER_DEPTH?"":null,on:{click:()=>newFolder(libFolder)}}));
   return bar;
 }
 /* the models selected with Shift+click ("выделено": the word "выбрано" belongs to the mark) */
 function selBar(){
   for(const id of [...libSel]) if(!models.has(id)) libSel.delete(id);
   const n=libSel.size; if(!n||!canWrite) return null;
-  const mark=v=>async()=>{ const ids=[...libSel]; if(!await pickMany(ids,v)) return; libSel.clear(); renderLib(); toast((v?"Отмечено выбранными: ":"Отметка снята: ")+modelsWord(ids.length)); };
-  return el("div",{class:"selbar"},el("span",{text:"Выделено: "+modelsWord(n)}),
-    el("button",{text:"Переместить в…",on:{click:async()=>{ const dest=await pickFolder("Переместить в…"); if(dest!==undefined) moveModelsTo([...libSel],dest); }}}),
-    el("button",{text:"Отметить выбранными",on:{click:mark(true)}}),
-    el("button",{text:"Снять отметку",on:{click:mark(false)}}),
-    el("button",{class:"ghost",text:"Снять выделение",on:{click:()=>{ libSel.clear(); renderLib(); }}}));
+  const mark=v=>async()=>{ const ids=[...libSel]; if(!await pickMany(ids,v)) return; libSel.clear(); renderLib(); toast((v?_t("Отмечено выбранными: "):_t("Отметка снята: "))+modelsWord(ids.length)); };
+  return el("div",{class:"selbar"},el("span",{text:_t("Выделено: ")+modelsWord(n)}),
+    el("button",{text:_t("Переместить в…"),on:{click:async()=>{ const dest=await pickFolder(_t("Переместить в…")); if(dest!==undefined) moveModelsTo([...libSel],dest); }}}),
+    el("button",{text:_t("Отметить выбранными"),on:{click:mark(true)}}),
+    el("button",{text:_t("Снять отметку"),on:{click:mark(false)}}),
+    el("button",{class:"ghost",text:_t("Снять выделение"),on:{click:()=>{ libSel.clear(); renderLib(); }}}));
 }
 
 /* ---------------- the "Выбрано" mark: one for everybody, stored on the server, no undo ---------------- */
 let pickOnly=false;                      // the filter "Только выбранные": all folders, like the search
 const pickUi={busy:false,err:""};        // the download button
 const pickedIds=()=>[...models.entries()].filter(([,m])=>m.picked).map(([k])=>k);
-const ofModels=n=>n+" "+(n%10===1&&n%100!==11?"модели":"моделей");
-const PICK_ERR={forbidden:"Менять отметку может только редактор.",not_found:"Этой модели уже нет."};
-const pickErrText=e=>PICK_ERR[e&&e.code]||"Не удалось изменить отметку.";
+const ofModels=n=>n+" "+(n%10===1&&n%100!==11?_t("модели"):_t("моделей"));
+const PICK_ERR={forbidden:_t("Менять отметку может только редактор."),not_found:_t("Этой модели уже нет.")};
+const pickErrText=e=>PICK_ERR[e&&e.code]||_t("Не удалось изменить отметку.");
 /* changed rows of models, from the websocket or from the answer to our own request: [{id,doc}] */
 function applyModels(list){
   let rerender=false;
@@ -1286,15 +1286,15 @@ async function pickMany(ids,value){
 function renderPickBar(){
   $("pickBar").hidden=libTab!=="up";
   const ids=pickedIds(), n=ids.length;
-  $("pickCount").textContent="Выбрано: "+n;
+  $("pickCount").textContent=_t("Выбрано: ")+n;
   $("bPickOnly").setAttribute("aria-pressed",String(pickOnly));
   const clr=$("bPickClear"); clr.hidden=!canWrite; clr.disabled=!n;
   $("pickErr").textContent=pickUi.err; $("pickErr").hidden=!pickUi.err;
 }
 function askClearPicks(){
   const ids=pickedIds(); if(!canWrite||!ids.length) return;
-  const d=modal("Снять все отметки?",[el("div",{text:"Отметка «Выбрано» будет снята у "+ofModels(ids.length)+" для всех участников."}),el("div",{class:"meta",text:"Отменить это нельзя: Ctrl+Z отметки не возвращает."})],
-    [{label:"Отмена",cls:"ghost"},{label:"Снять ("+ids.length+")",cls:"danger",run:async()=>{ const r=await Sync.pickModels(ids,false); applyModels(r?.docs||[]); }}]);
+  const d=modal(_t("Снять все отметки?"),[el("div",{text:_t("Отметка «Выбрано» будет снята у ")+ofModels(ids.length)+_t(" для всех участников.")}),el("div",{class:"meta",text:_t("Отменить это нельзя: Ctrl+Z отметки не возвращает.")})],
+    [{label:_t("Отмена"),cls:"ghost"},{label:_t("Снять (")+ids.length+")",cls:"danger",run:async()=>{ const r=await Sync.pickModels(ids,false); applyModels(r?.docs||[]); }}]);
   d.root.querySelector(".bigwarn-btns button").focus();   // Enter must not confirm something that cannot be undone
 }
 $("bPickOnly").onclick=()=>{ pickOnly=!pickOnly; libSel.clear(); renderLib(); };
@@ -1313,7 +1313,7 @@ function renderLib(){
       onClick:()=>{ if(!canWrite){ openTexInfo(s); return; } texBrush={src:srcOf(s),sizeMm:null,rot:0,offMm:[0,0],tint:null}; saveTexBrush(); if(tool!=="tex") setTool("tex"); else renderTools(); renderLib(); },
       onInfo:()=>openTexInfo(s),
       onHand:()=>({kind:"tex",tex:sameSrc(s,texBrush.src)?brushTex():Object.assign(srcOf(s),{rot:0,offMm:[0,0],tint:null})})}));
-    if(!list.length) L.append(el("div",{class:"meta empty",text:"Ничего не найдено."}));
+    if(!list.length) L.append(el("div",{class:"meta empty",text:_t("Ничего не найдено.")}));
   } else {
     if(libFolder&&!folders.has(libFolder)) libFolder=null;
     const searching=!!q||pickOnly;
@@ -1323,15 +1323,15 @@ function renderLib(){
     if(!searching){
       L.append(crumbBar());
       for(const fid of folderKids(libFolder)) L.append(folderCard(fid));
-    } else L.append(el("div",{class:"meta empty",text:pickOnly?"Только выбранные, по всем папкам.":"Поиск по всем папкам."}));
+    } else L.append(el("div",{class:"meta empty",text:pickOnly?_t("Только выбранные, по всем папкам."):_t("Поиск по всем папкам.")}));
     const sb=selBar(); if(sb) L.append(sb);
-    if(!models.size&&!folders.size) L.append(el("div",{class:"meta empty",text:"Пока ничего не загружено. Сгенерируйте мебель по фото в нейросети, скачайте .glb и загрузите сюда."}));
-    else if(!list.length&&searching) L.append(el("div",{class:"meta empty",text:pickOnly&&!q?"Ничего не выбрано.":"Ничего не найдено."}));
-    else if(!list.length&&!folderKids(libFolder).length) L.append(el("div",{class:"meta empty",text:libFolder?"В этой папке пока пусто. Загрузите модель или перетащите сюда из другой папки.":"Пока ничего не загружено."}));
+    if(!models.size&&!folders.size) L.append(el("div",{class:"meta empty",text:_t("Пока ничего не загружено. Сгенерируйте мебель по фото в нейросети, скачайте .glb и загрузите сюда.")}));
+    else if(!list.length&&searching) L.append(el("div",{class:"meta empty",text:pickOnly&&!q?_t("Ничего не выбрано."):_t("Ничего не найдено.")}));
+    else if(!list.length&&!folderKids(libFolder).length) L.append(el("div",{class:"meta empty",text:libFolder?_t("В этой папке пока пусто. Загрузите модель или перетащите сюда из другой папки."):_t("Пока ничего не загружено.")}));
     for(const[id]of list){
-      L.append(makeCard({id,kind:"up",name:()=>models.get(id)?.name||"Модель",dims:()=>models.get(id)?.dims||null,extra:()=>fmtSize(servedSize(models.get(id))),
+      L.append(makeCard({id,kind:"up",name:()=>models.get(id)?.name||_t("Модель"),dims:()=>models.get(id)?.dims||null,extra:()=>fmtSize(servedSize(models.get(id))),
         num:()=>numText(models.get(id)),
-        path:searching?()=>{ const m=models.get(id); return (numText(m)?numText(m)+" · ":"")+(m&&folderOf(m)?folderPath(folderOf(m)):"Все модели"); }:null,
+        path:searching?()=>{ const m=models.get(id); return (numText(m)?numText(m)+" · ":"")+(m&&folderOf(m)?folderPath(folderOf(m)):_t("Все модели")); }:null,
         selected:libSel.has(id),onSelect:()=>{ if(libSel.has(id)) libSel.delete(id); else libSel.add(id); renderLib(); },
         picked:()=>!!models.get(id)?.picked,onPick:v=>pickOne(id,v),
         src:()=>{ const m=models.get(id); return m?modelThumbSrc(m):null; },failed:()=>thumbJobs.failed.has(id),
@@ -1362,62 +1362,62 @@ async function openPreview(ref){
   closePreview(); stopSpin();
   const cur=()=>models.get(ref.id);
   if(!cur()) return;
-  const title=()=>cur()?.name||"Модель";
+  const title=()=>cur()?.name||_t("Модель");
   const dimsNow=()=>cur()?.dims||null;
   const numLine=el("div",{class:"meta mono pv-num"}), folderLine=el("div",{class:"meta pv-folder"}), sizeLine=el("div",{class:"meta mono pv-size"}), compLine=el("div",{class:"meta pv-comp"}), compRow=el("div",{class:"row pv-comprow",hidden:""});
   const h2=el("h2",{id:"pvTitle",text:title()}), dimsEl=el("div",{class:"meta mono"}), msg=el("div",{class:"meta",role:"status"});
-  const view=el("div",{class:"pv-view"},el("div",{class:"pv-load",text:"Загружаю модель…"}));
+  const view=el("div",{class:"pv-view"},el("div",{class:"pv-load",text:_t("Загружаю модель…")}));
   const actions=el("div",{class:"row pv-actions"}), confirmRow=el("div",{class:"row pv-confirm",hidden:""}), headRow=el("div",{class:"pv-head"},h2);
-  const close=el("button",{class:"ghost",text:"✕","aria-label":"Закрыть",on:{click:closePreview}}); headRow.append(close);
-  const pickBox=el("input",{type:"checkbox",id:"pvPick"}), pickRow=el("label",{class:"pv-orig pv-pick"},pickBox,el("span",{text:"Выбрано"})), pickLine=el("div",{class:"meta pv-picked",text:"✓ Выбрано"});
-  pickBox.onchange=async()=>{ pickBox.disabled=true; const ok=await pickOne(ref.id,pickBox.checked); pickBox.disabled=false; msg.textContent=ok?"":"Не удалось изменить отметку."; upd(); };
+  const close=el("button",{class:"ghost",text:"✕","aria-label":_t("Закрыть"),on:{click:closePreview}}); headRow.append(close);
+  const pickBox=el("input",{type:"checkbox",id:"pvPick"}), pickRow=el("label",{class:"pv-orig pv-pick"},pickBox,el("span",{text:_t("Выбрано")})), pickLine=el("div",{class:"meta pv-picked",text:_t("✓ Выбрано")});
+  pickBox.onchange=async()=>{ pickBox.disabled=true; const ok=await pickOne(ref.id,pickBox.checked); pickBox.disabled=false; msg.textContent=ok?"":_t("Не удалось изменить отметку."); upd(); };
   const dlg=el("div",{class:"panel pv-dlg",role:"dialog","aria-modal":"true","aria-labelledby":"pvTitle"},headRow,view,
-    el("div",{class:"meta",text:"Крутите мышью или пальцем, колесо или щипок — масштаб."}),dimsEl,
+    el("div",{class:"meta",text:_t("Крутите мышью или пальцем, колесо или щипок — масштаб.")}),dimsEl,
     sizeLine,compLine,compRow,numLine,folderLine,pickRow,pickLine,actions,confirmRow,msg);
   const root=el("div",{id:"pv",class:"pv-back"},dlg); document.body.append(root);
   root.addEventListener("pointerdown",e=>{ if(e.target===root) closePreview(); });
-  const useOrig=el("input",{type:"checkbox",id:"pvUseOrig"}), recomp=el("button",{id:"pvRecomp",text:"Пережать заново"});
+  const useOrig=el("input",{type:"checkbox",id:"pvUseOrig"}), recomp=el("button",{id:"pvRecomp",text:_t("Пережать заново")});
   const compSync=()=>{ const m=cur(); if(!m||!canWrite){ compRow.hidden=true; return; } compRow.hidden=false; const has=!!m.liteFile; useOrig.disabled=!has; useOrig.checked=!!m.useOrig; useOrig.parentNode.style.opacity=has?"":".5"; recomp.disabled=compressing(m); };
-  const upd=()=>{ if(!cur()){ closePreview(); toast("Модель удалена."); return; } h2.textContent=title(); dimsEl.textContent=fmtDims(dimsNow()); const fo=folderOf(cur()); folderLine.textContent="Папка: "+(fo?folderPath(fo):"Все модели"); numLine.textContent=numText(cur())?"Номер в папке: "+numText(cur()):""; numLine.hidden=!numLine.textContent;
-    sizeLine.textContent="Скачивается: "+fmtSize(servedSize(cur())); compLine.textContent=compressText(cur()); compSync();
+  const upd=()=>{ if(!cur()){ closePreview(); toast(_t("Модель удалена.")); return; } h2.textContent=title(); dimsEl.textContent=fmtDims(dimsNow()); const fo=folderOf(cur()); folderLine.textContent=_t("Папка: ")+(fo?folderPath(fo):_t("Все модели")); numLine.textContent=numText(cur())?_t("Номер в папке: ")+numText(cur()):""; numLine.hidden=!numLine.textContent;
+    sizeLine.textContent=_t("Скачивается: ")+fmtSize(servedSize(cur())); compLine.textContent=compressText(cur()); compSync();
     const on=!!cur().picked; pickRow.hidden=!canWrite; pickBox.checked=on; pickLine.hidden=canWrite||!on; };
-  compRow.append(el("label",{class:"pv-orig",title:"Если после сжатия модель выглядит хуже, участники будут скачивать исходный файл"},useOrig,el("span",{text:"Отдавать оригинал вместо сжатой"})),recomp);
-  useOrig.onchange=async()=>{ useOrig.disabled=true; try{ const r=await Sync.patchModel(ref.id,{useOrig:useOrig.checked}); if(r?.doc){ const oldFile=models.get(ref.id)?.file; models.set(ref.id,r.doc); if(oldFile!==r.doc.file) reloadModelItems(ref.id); } msg.textContent=useOrig.checked?"Теперь отдаётся оригинал.":"Теперь отдаётся сжатая модель."; }catch(e){ msg.textContent="Не удалось переключить."; } upd(); };
-  recomp.onclick=async()=>{ recomp.disabled=true; try{ await Sync.recompress(ref.id); msg.textContent="Поставлена в очередь на сжатие."; }catch(e){ msg.textContent=e.code==="compression_off"?"Сжатие выключено на сервере.":"Не удалось поставить в очередь."; recomp.disabled=false; } };
+  compRow.append(el("label",{class:"pv-orig",title:_t("Если после сжатия модель выглядит хуже, участники будут скачивать исходный файл")},useOrig,el("span",{text:_t("Отдавать оригинал вместо сжатой")})),recomp);
+  useOrig.onchange=async()=>{ useOrig.disabled=true; try{ const r=await Sync.patchModel(ref.id,{useOrig:useOrig.checked}); if(r?.doc){ const oldFile=models.get(ref.id)?.file; models.set(ref.id,r.doc); if(oldFile!==r.doc.file) reloadModelItems(ref.id); } msg.textContent=useOrig.checked?_t("Теперь отдаётся оригинал."):_t("Теперь отдаётся сжатая модель."); }catch(e){ msg.textContent=_t("Не удалось переключить."); } upd(); };
+  recomp.onclick=async()=>{ recomp.disabled=true; try{ await Sync.recompress(ref.id); msg.textContent=_t("Поставлена в очередь на сжатие."); }catch(e){ msg.textContent=e.code==="compression_off"?_t("Сжатие выключено на сервере."):_t("Не удалось поставить в очередь."); recomp.disabled=false; } };
   upd();
 
-  const place=el("button",{class:"primary",text:"Поставить в сцену"});
+  const place=el("button",{class:"primary",text:_t("Поставить в сцену")});
   place.onclick=()=>{ closePreview(); startPlacing({doc:{type:"model",model:ref.id,r:0,s:1}}); };
   if(canWrite) actions.append(place);
-  const refresh=el("button",{text:"Обновить превью"});
+  const refresh=el("button",{text:_t("Обновить превью")});
   refresh.onclick=async()=>{
-    refresh.disabled=true; msg.textContent="Перерисовываю…";
+    refresh.disabled=true; msg.textContent=_t("Перерисовываю…");
     try{
       thumbJobs.failed.delete(ref.id); await makeModelThumb(ref.id);
-      msg.textContent="Превью обновлено.";
-    }catch(e){ console.warn(e); msg.textContent="Не получилось обновить превью."; }
+      msg.textContent=_t("Превью обновлено.");
+    }catch(e){ console.warn(e); msg.textContent=_t("Не получилось обновить превью."); }
     refresh.disabled=false;
   };
   if(canWrite) actions.append(refresh);
   if(canWrite){
-    const ren=el("button",{text:"Переименовать"}), del=el("button",{class:"danger",text:"Удалить"});
+    const ren=el("button",{text:_t("Переименовать")}), del=el("button",{class:"danger",text:_t("Удалить")});
     ren.onclick=()=>{
-      const inp=el("input",{type:"text",maxlength:"60","aria-label":"Новое название",class:"pv-name"}); inp.value=cur().name||"";
-      const ok=el("button",{class:"primary",text:"Сохранить"}), no=el("button",{class:"ghost",text:"Отмена"});
+      const inp=el("input",{type:"text",maxlength:"60","aria-label":_t("Новое название"),class:"pv-name"}); inp.value=cur().name||"";
+      const ok=el("button",{class:"primary",text:_t("Сохранить")}), no=el("button",{class:"ghost",text:_t("Отмена")});
       const back=()=>{ confirmRow.hidden=true; confirmRow.textContent=""; actions.hidden=false; };
       const save=async()=>{ const n=inp.value.trim().slice(0,60); if(!n) return; ok.disabled=true;
-        try{ const r=await Sync.renameModel(ref.id,n); if(r?.doc) models.set(ref.id,r.doc); cards.get("up:"+ref.id)?.patch(); upd(); back(); }catch(e){ msg.textContent="Не удалось переименовать."; ok.disabled=false; } };
+        try{ const r=await Sync.renameModel(ref.id,n); if(r?.doc) models.set(ref.id,r.doc); cards.get("up:"+ref.id)?.patch(); upd(); back(); }catch(e){ msg.textContent=_t("Не удалось переименовать."); ok.disabled=false; } };
       ok.onclick=save; no.onclick=back; inp.onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); save(); } };
       actions.hidden=true; confirmRow.hidden=false; confirmRow.textContent=""; confirmRow.append(inp,ok,no); inp.focus(); inp.select();
     };
     del.onclick=()=>{
-      const yes=el("button",{class:"danger primary-danger",text:"Да, удалить"}), no=el("button",{class:"ghost",text:"Отмена"});
+      const yes=el("button",{class:"danger primary-danger",text:_t("Да, удалить")}), no=el("button",{class:"ghost",text:_t("Отмена")});
       actions.hidden=true; confirmRow.hidden=false; confirmRow.textContent="";
-      confirmRow.append(el("span",{class:"pv-ask",text:"Удалить «"+title()+"»? Такие предметы пропадут и из сцены."}),yes,no); no.focus();
+      confirmRow.append(el("span",{class:"pv-ask",text:_t("Удалить «")+title()+_t("»? Такие предметы пропадут и из сцены.")}),yes,no); no.focus();
       no.onclick=()=>{ confirmRow.hidden=true; confirmRow.textContent=""; actions.hidden=false; };
-      yes.onclick=async()=>{ yes.disabled=true; try{ await Sync.removeModel(ref.id); closePreview(); }catch(e){ msg.textContent="Не удалось удалить модель."; yes.disabled=false; } };
+      yes.onclick=async()=>{ yes.disabled=true; try{ await Sync.removeModel(ref.id); closePreview(); }catch(e){ msg.textContent=_t("Не удалось удалить модель."); yes.disabled=false; } };
     };
-    const mv=el("button",{text:"Переместить в…",on:{click:async()=>{ const dest=await pickFolder("Переместить «"+title()+"» в…"); if(dest===undefined) return; try{ await Sync.moveModels([ref.id],dest); }catch(e){ msg.textContent=folderErr(e); } }}});
+    const mv=el("button",{text:_t("Переместить в…"),on:{click:async()=>{ const dest=await pickFolder(_t("Переместить «")+title()+_t("» в…")); if(dest===undefined) return; try{ await Sync.moveModels([ref.id],dest); }catch(e){ msg.textContent=folderErr(e); } }}});
     actions.append(mv,ren,del);
   }
 
@@ -1426,7 +1426,7 @@ async function openPreview(ref){
   p.onKey=e=>{ if(e.key==="Escape"){ e.stopPropagation(); closePreview(); } else if(e.key!=="Tab"&&!e.target.closest?.("input")) e.stopPropagation(); }; // hotkeys of the scene stay silent while the window is open
   document.addEventListener("keydown",p.onKey,true);
   p.mv=ModelView.mount(view,()=>loadFresh(cur()),{onLoaded:mv=>{ dimsEl.textContent=fmtDims(dimsNow()||mmOf(mv.st.size)); }});
-  p.controls=p.mv.controls; p.mv.canvas.setAttribute("aria-label","3D-предпросмотр");
+  p.controls=p.mv.controls; p.mv.canvas.setAttribute("aria-label",_t("3D-предпросмотр"));
   (canWrite?place:close).focus();
 }
 
@@ -1436,20 +1436,20 @@ const BIG_WARN=30*1048576, MAX_UPLOAD=Env.maxModelMb*1048576;
 function bigWarn(text,okLabel){
   return new Promise(res=>{
     const prev=document.activeElement;
-    const ok=el("button",{text:okLabel||"Загрузить",on:{click:()=>done(true)}}), no=el("button",{class:"ghost",text:"Отмена",on:{click:()=>done(false)}});
-    const dlg=el("div",{class:"panel pv-dlg",role:"alertdialog","aria-modal":"true","aria-labelledby":"bwTitle"},el("h2",{id:"bwTitle",text:"Большая модель"}),el("div",{text:text}),el("div",{class:"bigwarn-btns"},no,ok));
+    const ok=el("button",{text:okLabel||_t("Загрузить"),on:{click:()=>done(true)}}), no=el("button",{class:"ghost",text:_t("Отмена"),on:{click:()=>done(false)}});
+    const dlg=el("div",{class:"panel pv-dlg",role:"alertdialog","aria-modal":"true","aria-labelledby":"bwTitle"},el("h2",{id:"bwTitle",text:_t("Большая модель")}),el("div",{text:text}),el("div",{class:"bigwarn-btns"},no,ok));
     const root=el("div",{class:"pv-back",id:"bigWarn"},dlg); document.body.append(root);
     const key=e=>{ if(e.key==="Escape"){ e.stopPropagation(); done(false); } };
     function done(v){ document.removeEventListener("keydown",key,true); root.remove(); try{ prev&&prev.focus(); }catch{} res(v); }
     document.addEventListener("keydown",key,true); no.focus();
   });
 }
-const BIG_TEXT="Модель большая — у участников со слабым интернетом и на телефонах она будет грузиться долго.";
-const mbOf=n=>(n/1048576).toFixed(n>=10485760?0:1)+" МБ";
+const BIG_TEXT=_t("Модель большая — у участников со слабым интернетом и на телефонах она будет грузиться долго.");
+const mbOf=n=>(n/1048576).toFixed(n>=10485760?0:1)+_t(" МБ");
 /* progress with percent and speed for an upload; returns the callback for Sync.upload */
 function upProgressCb(label,total){
   const t0=performance.now();
-  return (fr,loaded)=>{ if(fr>=1){ houseProgress("Сжимаю на сервере без потерь…"); return; } const sec=Math.max(.001,(performance.now()-t0)/1000), sp=loaded/sec; houseProgress(label+" "+Math.round(fr*100)+"% · "+mbOf(loaded)+" из "+mbOf(total)+" · "+(sp/1048576).toFixed(1)+" МБ/с",fr); };
+  return (fr,loaded)=>{ if(fr>=1){ houseProgress(_t("Сжимаю на сервере без потерь…")); return; } const sec=Math.max(.001,(performance.now()-t0)/1000), sp=loaded/sec; houseProgress(label+" "+Math.round(fr*100)+"% · "+mbOf(loaded)+_t(" из ")+mbOf(total)+" · "+(sp/1048576).toFixed(1)+_t(" МБ/с"),fr); };
 }
 /* bulk upload: files, folders and .zip go through the queue in upq.js; the panel and the drop zone live there and here */
 upq=Upq.create({
@@ -1470,7 +1470,7 @@ $("bUploadDir").onclick=()=>upq.pickFolder();
   addEventListener("dragenter",e=>{ if(!hasFiles(e)) return; e.preventDefault(); depth++; if(canWrite) zone.hidden=false; });
   addEventListener("dragover",e=>{ if(!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect=canWrite?"copy":"none"; });
   addEventListener("dragleave",e=>{ if(!hasFiles(e)) return; depth=Math.max(0,depth-1); if(!depth) zone.hidden=true; });
-  addEventListener("drop",e=>{ if(!hasFiles(e)) return; e.preventDefault(); depth=0; zone.hidden=true; if(!canWrite){ toast("Загружать модели может только редактор."); return; } upq.addDataTransfer(e.dataTransfer); });
+  addEventListener("drop",e=>{ if(!hasFiles(e)) return; e.preventDefault(); depth=0; zone.hidden=true; if(!canWrite){ toast(_t("Загружать модели может только редактор.")); return; } upq.addDataTransfer(e.dataTransfer); });
   addEventListener("blur",()=>{ depth=0; zone.hidden=true; });
 }
 /* download progress of big models, shown to everyone who has such a model in the scene */
@@ -1478,7 +1478,7 @@ const dlProg=new Map();      // id -> {name, frac}
 function showDl(){
   const b=$("modelDl"); if(!dlProg.size){ b.hidden=true; return; }
   const list=[...dlProg.values()], f=list.reduce((a,x)=>a+x.frac,0)/list.length;
-  b.hidden=false; $("modelDlTxt").textContent="Загружается модель «"+list[0].name+"»"+(list.length>1?" и ещё "+(list.length-1):"")+"… "+Math.round(f*100)+"%"; $("modelDlBar").value=Math.round(f*100);
+  b.hidden=false; $("modelDlTxt").textContent=_t("Загружается модель «")+list[0].name+"»"+(list.length>1?_t(" и ещё ")+(list.length-1):"")+"… "+Math.round(f*100)+"%"; $("modelDlBar").value=Math.round(f*100);
 }
 const BIG_DL=5*1048576;      // below this a model arrives too fast to be worth a progress panel
 const modelReady=new Set();  // ids whose model is loaded: no placeholder for them
@@ -1486,7 +1486,7 @@ function loadModel(id){
   if(modelCache.has(id)) return modelCache.get(id);
   const m=models.get(id); if(!m) return Promise.resolve(null);
   const big=servedSize(m)>=BIG_DL;
-  const p=loadGltfProgress(Env.url("/uploads/")+m.file,big?(fr=>{ dlProg.set(id,{name:m.name||"Модель",frac:fr}); showDl(); }):null,servedSize(m)).then(g=>{
+  const p=loadGltfProgress(Env.url("/uploads/")+m.file,big?(fr=>{ dlProg.set(id,{name:m.name||_t("Модель"),frac:fr}); showDl(); }):null,servedSize(m)).then(g=>{
       const wrap=normalizeModel(g.scene);
       wrap.traverse(o=>{ if(o.isMesh){ o.castShadow=o.receiveShadow=true; } });
       modelReady.add(id);
@@ -1556,7 +1556,7 @@ async function newTexture(){
   Tex.library.set(r.id,r.doc); libVer++;
   texBrush={src:{id:r.id},sizeMm:null,rot:0,offMm:[0,0],tint:null}; saveTexBrush();
   libTab="tex"; renderLib(); renderCtx(); renderTools();
-  toast("Текстура «"+r.doc.name+"» добавлена и выбрана для кисти T.");
+  toast(_t("Текстура «")+r.doc.name+_t("» добавлена и выбрана для кисти T."));
 }
 
 /* ---------------- texture window: tiled preview, size, rename / delete (editor, uploaded ones only) ---------------- */
@@ -1568,42 +1568,42 @@ function openTexInfo(src){
   const h2=el("h2",{id:"tiTitle"}), info=el("div",{class:"meta mono"}), msg=el("div",{class:"meta",role:"status"}), tile=el("div",{class:"ti-tile"});
   const actions=el("div",{class:"row"}), confirmRow=el("div",{class:"row pv-confirm",hidden:""});
   const dlg=el("div",{class:"panel pv-dlg",role:"dialog","aria-modal":"true","aria-labelledby":"tiTitle"},
-    el("div",{class:"pv-head"},h2,el("button",{class:"ghost",text:"✕","aria-label":"Закрыть",on:{click:closeTexInfo}})),tile,
-    el("div",{class:"meta",text:"Так выглядит текстура, повторённая 3×3. Размер фрагмента — реальный размер одной картинки на поверхности."}),info,actions,confirmRow,msg);
+    el("div",{class:"pv-head"},h2,el("button",{class:"ghost",text:"✕","aria-label":_t("Закрыть"),on:{click:closeTexInfo}})),tile,
+    el("div",{class:"meta",text:_t("Так выглядит текстура, повторённая 3×3. Размер фрагмента — реальный размер одной картинки на поверхности.")}),info,actions,confirmRow,msg);
   const root=el("div",{class:"pv-back",id:"texInfo"},dlg); document.body.append(root);
   const p=ti={root,opener:document.activeElement,upd,onKey:e=>{ if(e.key==="Escape"){ e.stopPropagation(); closeTexInfo(); } else if(e.key!=="Tab"&&!e.target.closest?.("input")) e.stopPropagation(); }};
   document.addEventListener("keydown",p.onKey,true);
   root.addEventListener("pointerdown",e=>{ if(e.target===root) closeTexInfo(); });
   function upd(){
-    const d=cur(); if(!d){ closeTexInfo(); toast("Текстура удалена."); return; }
+    const d=cur(); if(!d){ closeTexInfo(); toast(_t("Текстура удалена.")); return; }
     h2.textContent=d.name; const s=d.sizeMm;
-    info.textContent=s[0]+" × "+s[1]+" мм"+(up?(d.seamless?" · бесшовная":"")+(d.by?"":""):" · встроенная");
+    info.textContent=s[0]+" × "+s[1]+_t(" мм")+(up?(d.seamless?_t(" · бесшовная"):"")+(d.by?"":""):_t(" · встроенная"));
     const u=up?Env.url("/uploads/textures/")+d.file1024:Tex.builtinThumb(src.builtin);
     tile.style.backgroundImage="url("+u+")"; tile.style.backgroundSize=(100/3)+"% "+(up?(100/3*s[1]/s[0]):100/3)+"%";
   }
   upd();
-  const useBtn=el("button",{class:"primary",text:"Выбрать для кисти T",on:{click:()=>{ texBrush={src:srcOf(src),sizeMm:null,rot:0,offMm:[0,0],tint:null}; saveTexBrush(); closeTexInfo(); if(tool!=="tex") setTool("tex"); else renderTools(); renderLib(); }}});
+  const useBtn=el("button",{class:"primary",text:_t("Выбрать для кисти T"),on:{click:()=>{ texBrush={src:srcOf(src),sizeMm:null,rot:0,offMm:[0,0],tint:null}; saveTexBrush(); closeTexInfo(); if(tool!=="tex") setTool("tex"); else renderTools(); renderLib(); }}});
   if(canWrite) actions.append(useBtn);
   if(canWrite&&up){
-    const ren=el("button",{text:"Название и размер"}), del=el("button",{class:"danger",text:"Удалить"});
+    const ren=el("button",{text:_t("Название и размер")}), del=el("button",{class:"danger",text:_t("Удалить")});
     const back=()=>{ confirmRow.hidden=true; confirmRow.textContent=""; actions.hidden=false; };
     ren.onclick=()=>{
-      const d=cur(), n=el("input",{type:"text",maxlength:"60","aria-label":"Название",class:"pv-name",value:d.name});
-      const w=el("input",{type:"number",min:"5",max:"20000",value:String(d.sizeMm[0]),"aria-label":"Ширина, мм",class:"td-num"}), h=el("input",{type:"number",min:"5",max:"20000",value:String(d.sizeMm[1]),"aria-label":"Высота, мм",class:"td-num"});
-      const ok=el("button",{class:"primary",text:"Сохранить"}), no=el("button",{class:"ghost",text:"Отмена",on:{click:back}});
+      const d=cur(), n=el("input",{type:"text",maxlength:"60","aria-label":_t("Название"),class:"pv-name",value:d.name});
+      const w=el("input",{type:"number",min:"5",max:"20000",value:String(d.sizeMm[0]),"aria-label":_t("Ширина, мм"),class:"td-num"}), h=el("input",{type:"number",min:"5",max:"20000",value:String(d.sizeMm[1]),"aria-label":_t("Высота, мм"),class:"td-num"});
+      const ok=el("button",{class:"primary",text:_t("Сохранить")}), no=el("button",{class:"ghost",text:_t("Отмена"),on:{click:back}});
       const save=async()=>{ const name=n.value.trim().slice(0,60), W=Math.round(+w.value), H=Math.round(+h.value);
-        if(!name||!(W>=5&&W<=20000&&H>=5&&H<=20000)){ msg.textContent="Проверьте название и размер (5–20000 мм)."; return; }
+        if(!name||!(W>=5&&W<=20000&&H>=5&&H<=20000)){ msg.textContent=_t("Проверьте название и размер (5–20000 мм)."); return; }
         ok.disabled=true;
         try{ const r=await Sync.patchTexture(src.id,{name,sizeMm:[W,H]}); if(r?.doc&&validTex(r.doc)) Tex.library.set(src.id,r.doc); libVer++; upd(); back(); msg.textContent=""; renderLib(); }
-        catch(e){ msg.textContent=e.code==="forbidden"?"Менять текстуры может только редактор.":"Не удалось сохранить."; ok.disabled=false; } };
+        catch(e){ msg.textContent=e.code==="forbidden"?_t("Менять текстуры может только редактор."):_t("Не удалось сохранить."); ok.disabled=false; } };
       ok.onclick=save; n.onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); save(); } };
-      actions.hidden=true; confirmRow.hidden=false; confirmRow.textContent=""; confirmRow.append(n,w,el("span",{class:"meta",text:"×"}),h,el("span",{class:"meta",text:"мм"}),ok,no); n.focus(); n.select();
+      actions.hidden=true; confirmRow.hidden=false; confirmRow.textContent=""; confirmRow.append(n,w,el("span",{class:"meta",text:"×"}),h,el("span",{class:"meta",text:_t("мм")}),ok,no); n.focus(); n.select();
     };
     del.onclick=()=>{
-      const yes=el("button",{class:"danger primary-danger",text:"Да, удалить"}), no=el("button",{class:"ghost",text:"Отмена",on:{click:back}});
+      const yes=el("button",{class:"danger primary-danger",text:_t("Да, удалить")}), no=el("button",{class:"ghost",text:_t("Отмена"),on:{click:back}});
       actions.hidden=true; confirmRow.hidden=false; confirmRow.textContent="";
-      confirmRow.append(el("span",{class:"pv-ask",text:"Удалить «"+cur().name+"»? Она пропадёт со всех поверхностей и предметов, где использована."}),yes,no); no.focus();
-      yes.onclick=async()=>{ yes.disabled=true; try{ await Sync.removeTexture(src.id); closeTexInfo(); }catch(e){ msg.textContent=e.code==="forbidden"?"Удалять текстуры может только редактор.":"Не удалось удалить."; yes.disabled=false; } };
+      confirmRow.append(el("span",{class:"pv-ask",text:_t("Удалить «")+cur().name+_t("»? Она пропадёт со всех поверхностей и предметов, где использована.")}),yes,no); no.focus();
+      yes.onclick=async()=>{ yes.disabled=true; try{ await Sync.removeTexture(src.id); closeTexInfo(); }catch(e){ msg.textContent=e.code==="forbidden"?_t("Удалять текстуры может только редактор."):_t("Не удалось удалить."); yes.disabled=false; } };
     };
     actions.append(ren,del);
   }
@@ -1616,16 +1616,16 @@ const brush=["#f4f1ea","#d9d2c3","#8193b8","#5d5aa8","#9fb9a6","#2f4f3e","#c28a5
 let brushFinish=null, brushPickOpen=false, brushPicker=null;
 try{ const sv=JSON.parse(localStorage.getItem(Env.ls("villa.brush"))||"null"); if(sv&&Array.isArray(sv.c)) sv.c.slice(0,8).forEach((c,i)=>{ if(HEXRE.test(c)) brush[i]=c; }); if(sv&&["matte","satin","gloss","metal"].includes(sv.f)) brushFinish=sv.f; }catch{}
 const saveBrush=()=>{ try{ localStorage.setItem(Env.ls("villa.brush"),JSON.stringify({c:brush,f:brushFinish})); }catch{} };
-function cycleScope(){ const i=SCOPES.findIndex(x=>x[0]===scope); scope=SCOPES[(i+1)%SCOPES.length][0]; renderTools(); renderCtx(); toast("Красим: "+SCOPES.find(x=>x[0]===scope)[1].toLowerCase()); }
+function cycleScope(){ const i=SCOPES.findIndex(x=>x[0]===scope); scope=SCOPES[(i+1)%SCOPES.length][0]; renderTools(); renderCtx(); toast(_t("Красим: ")+SCOPES.find(x=>x[0]===scope)[1].toLowerCase()); }
 const undo=[];
 let undoKey=null, undoAt=0;
 /* key: a burst of the same kind of change (clicking "+10 mm" five times) is one undo step */
 function pushUndo(u,key){ const now=performance.now(); if(key&&undoKey===key&&undo.length&&now-undoAt<1500){ undoAt=now; return; } undo.push(u); if(undo.length>60) undo.shift(); undoKey=key||null; undoAt=now; }
 function addList(){
-  return [...[...models.entries()].sort((a,b)=>(b[1].at||0)-(a[1].at||0)).map(([id,m])=>({doc:{type:"model",model:id},name:m.name||"Модель"}))];
+  return [...[...models.entries()].sort((a,b)=>(b[1].at||0)-(a[1].at||0)).map(([id,m])=>({doc:{type:"model",model:id},name:m.name||_t("Модель")}))];
 }
 function setTool(t){
-  if(t&&!canWrite){ toast("Только просмотр: менять сцену нельзя."); return; }
+  if(t&&!canWrite){ toast(_t("Только просмотр: менять сцену нельзя.")); return; }
   if(tool===t) t=null;
   if(placing) cancelPlacing(true);
   tool=t; select(null);
@@ -1648,15 +1648,15 @@ function useTool(){
   const h=aimHit();
   if(tool==="paint"){
     if(!h) return; const iid=itemIdOf(h.object), hex=brush[brushIdx];
-    if(iid){ const it=items.get(iid); if(it?.doc.type==="builtin"){ pushUndo({t:"item",id:iid,prev:it.doc}); commitItem(iid,brushFinish?{color:hex,finish:brushFinish}:{color:hex}); } else toast("Загруженную модель перекрасить нельзя."); }
+    if(iid){ const it=items.get(iid); if(it?.doc.type==="builtin"){ pushUndo({t:"item",id:iid,prev:it.doc}); commitItem(iid,brushFinish?{color:hex,finish:brushFinish}:{color:hex}); } else toast(_t("Загруженную модель перекрасить нельзя.")); }
     else if(h.object.userData.matName){ const n=h.object.userData.matName, t=targetFor(scope,h.object,n); pushUndo({t:"target",tgt:t,prev:snap(t)}); setTarget(t,hex,brushFinish||undefined,true); P_addRecent(hex); toast(t.label+" → "+hex.toUpperCase()); }
   } else if(tool==="tex"){
     if(!h) return; ensureBrush(); const tx=brushTex(), iid=itemIdOf(h.object);
-    if(iid){ const it=items.get(iid); if(!it) return; pushUndo({t:"item",id:iid,prev:it.doc}); commitItem(iid,{tex:tx}); toast("«"+Tex.nameOf(tx)+"» наложена на предмет"); }
+    if(iid){ const it=items.get(iid); if(!it) return; pushUndo({t:"item",id:iid,prev:it.doc}); commitItem(iid,{tex:tx}); toast("«"+Tex.nameOf(tx)+_t("» наложена на предмет")); }
     else if(h.object.userData.matName){ const t=targetFor(scope,h.object,h.object.userData.matName); pushUndo({t:"target",tgt:t,prev:snap(t)}); setTex(t,tx,true); toast(t.label+" ← «"+Tex.nameOf(tx)+"»"); }
   } else if(tool==="move"){
     if(placing) return; const iid=h&&itemIdOf(h.object);
-    if(iid) startPlacing({moveId:iid}); else toast("Наведите прицел на предмет.");
+    if(iid) startPlacing({moveId:iid}); else toast(_t("Наведите прицел на предмет."));
   }
 }
 function grab(){
@@ -1673,20 +1673,20 @@ function rotateTarget(dir){
 }
 function deleteTarget(){
   const h=aimHit(), iid=(h&&itemIdOf(h.object))||(selected?.kind==="item"&&selected.id);
-  if(!iid){ toast("Наведите прицел на предмет."); return; }
-  pushUndo({t:"item",id:iid,prev:items.get(iid).doc}); removeItem(iid); toast("Удалено. Ctrl+Z — вернуть.");
+  if(!iid){ toast(_t("Наведите прицел на предмет.")); return; }
+  pushUndo({t:"item",id:iid,prev:items.get(iid).doc}); removeItem(iid); toast(_t("Удалено. Ctrl+Z — вернуть."));
 }
 const P_addRecent=hex=>Picker.addRecent(hex);
 function pipette(){
   const h=aimHit(); if(!h) return; const iid=itemIdOf(h.object); let hex=null, fin=null, tx=null;
   if(iid){ const d=items.get(iid)?.doc; tx=d?.tex||null; if(d?.type==="builtin"){ hex=d.color||LIB?.[d.key]?.color; fin=d.finish||null; } }
   else if(h.object.userData.matName){ const lk=lookOf(h.object); tx=lk.tex; hex=lk.color; fin=lk.finish; }
-  if(tx&&Tex.exists(tx)){ setBrushFrom(tx); if(tool!=="tex") setTool("tex"); else renderTools(); toast("Текстура взята: «"+Tex.nameOf(tx)+"»"); return; }
-  if(!hex) return; brush[brushIdx]=hex; brushFinish=fin; saveBrush(); if(tool!=="paint") setTool("paint"); else renderTools(); toast("Цвет взят: "+hex.toUpperCase());
+  if(tx&&Tex.exists(tx)){ setBrushFrom(tx); if(tool!=="tex") setTool("tex"); else renderTools(); toast(_t("Текстура взята: «")+Tex.nameOf(tx)+"»"); return; }
+  if(!hex) return; brush[brushIdx]=hex; brushFinish=fin; saveBrush(); if(tool!=="paint") setTool("paint"); else renderTools(); toast(_t("Цвет взят: ")+hex.toUpperCase());
 }
 function doUndo(){
-  if(variantView){ toast("В просмотре варианта ничего не меняется."); return; }
-  const u=undo.pop(); if(!u){ toast("Нечего отменять."); return; }
+  if(variantView){ toast(_t("В просмотре варианта ничего не меняется.")); return; }
+  const u=undo.pop(); if(!u){ toast(_t("Нечего отменять.")); return; }
   if(u.t==="target"){ if(u.prev) setTarget(u.tgt,u.prev.color,u.prev.finish,true,u.prev.tex); else resetTarget(u.tgt,true); }
   else if(u.t==="multi"){
     const put=[], gone=[];
@@ -1696,7 +1696,7 @@ function doUndo(){
   }
   else if(u.prev){ const d=Object.assign({},u.prev); syncItem(u.id,d); sendOk(Sync.commitItem(u.id,d)); }
   else removeItem(u.id);
-  toast("Отменено.");
+  toast(_t("Отменено."));
 }
 function syncBrushUI(){
   document.querySelectorAll("#tools .bsw").forEach((b,i)=>{ b.style.background=brush[i]; b.title=brush[i]; });
@@ -1715,7 +1715,7 @@ function renderBrushPick(){
 function renderToolsMeta(){
   const m=document.getElementById("brushMeta"); if(!m) return;
   const fl=Picker.FINISHES.find(f=>f[0]===brushFinish)[1];
-  m.textContent="Красим: "+SCOPES.find(x=>x[0]===scope)[1].toLowerCase()+" · фактура: "+(brushFinish?fl.toLowerCase():"не менять")+". Клик по стене, полу или предмету — залить. 1–8 или колесо — сменить цвет, V — область.";
+  m.textContent=_t("Красим: ")+SCOPES.find(x=>x[0]===scope)[1].toLowerCase()+_t(" · фактура: ")+(brushFinish?fl.toLowerCase():_t("не менять"))+_t(". Клик по стене, полу или предмету — залить. 1–8 или колесо — сменить цвет, V — область.");
 }
 function renderTools(){
   const T=$("tools"); T.textContent=""; T.hidden=!canWrite;
@@ -1723,40 +1723,40 @@ function renderTools(){
   const bar=el("div",{class:"bar"});
   const tb=(key,label,on,act)=>{ const b=el("button",{"aria-pressed":String(!!on),title:label+" ("+key+")"},el("kbd",{text:key}),el("span",{class:"nm",text:label})); b.onclick=act; return b; };
   const cur=el("span",{class:"cur"}); cur.style.background=brush[brushIdx];
-  const pb=tb("Q","Заливка",tool==="paint",()=>setTool("paint")); pb.append(cur);
-  ensureBrush(); const tbtn=tb("T","Текстура",tool==="tex",()=>setTool("tex")), tp=el("span",{class:"tprev"}), tu=Tex.thumbOf(texBrush.src); if(tu) tp.style.backgroundImage="url("+tu+")"; tbtn.append(tp);
-  bar.append(pb, tbtn, tb("E","Добавить",tool==="add",()=>setTool("add")), tb("G","Переместить",tool==="move",()=>grab()),
-    tb("R","Повернуть",false,()=>rotateTarget(1)), tb("X","Удалить",false,()=>deleteTarget()),
-    tb("C","Пипетка",false,()=>pipette()), tb("V",SCOPES.find(x=>x[0]===scope)[1],false,()=>cycleScope()), tb("Z","Отменить",false,()=>doUndo()));
+  const pb=tb("Q",_t("Заливка"),tool==="paint",()=>setTool("paint")); pb.append(cur);
+  ensureBrush(); const tbtn=tb("T",_t("Текстура"),tool==="tex",()=>setTool("tex")), tp=el("span",{class:"tprev"}), tu=Tex.thumbOf(texBrush.src); if(tu) tp.style.backgroundImage="url("+tu+")"; tbtn.append(tp);
+  bar.append(pb, tbtn, tb("E",_t("Добавить"),tool==="add",()=>setTool("add")), tb("G",_t("Переместить"),tool==="move",()=>grab()),
+    tb("R",_t("Повернуть"),false,()=>rotateTarget(1)), tb("X",_t("Удалить"),false,()=>deleteTarget()),
+    tb("C",_t("Пипетка"),false,()=>pipette()), tb("V",SCOPES.find(x=>x[0]===scope)[1],false,()=>cycleScope()), tb("Z",_t("Отменить"),false,()=>doUndo()));
   T.append(bar);
   if(tool==="paint"){
     const row=el("div",{class:"brush"});
-    brush.forEach((c,i)=>{ const b=el("button",{class:"bsw","aria-pressed":String(i===brushIdx),"aria-label":"Цвет "+(i+1)+" "+c,title:c}); b.style.background=c; b.append(el("span",{text:String(i+1)})); b.onclick=()=>{brushIdx=i;renderTools();}; row.append(b); });
-    row.append(el("button",{text:"Цвет…","aria-pressed":String(brushPickOpen),title:"Палитра для выбранного слота",on:{click:()=>{ brushPickOpen=!brushPickOpen; renderTools(); }}}),
-      Handoff.button(()=>({kind:"color",color:brush[brushIdx],finish:brushFinish}),{text:"Передать",cls:"inline"}));
+    brush.forEach((c,i)=>{ const b=el("button",{class:"bsw","aria-pressed":String(i===brushIdx),"aria-label":_t("Цвет ")+(i+1)+" "+c,title:c}); b.style.background=c; b.append(el("span",{text:String(i+1)})); b.onclick=()=>{brushIdx=i;renderTools();}; row.append(b); });
+    row.append(el("button",{text:_t("Цвет…"),"aria-pressed":String(brushPickOpen),title:_t("Палитра для выбранного слота"),on:{click:()=>{ brushPickOpen=!brushPickOpen; renderTools(); }}}),
+      Handoff.button(()=>({kind:"color",color:brush[brushIdx],finish:brushFinish}),{text:_t("Передать"),cls:"inline"}));
     T.append(row);
     T.append(el("div",{class:"meta",id:"brushMeta"})); renderToolsMeta();
   } else if(tool==="tex"){
     const sz=texBrush.sizeMm||Tex.defaultSize(texBrush.src), big=el("span",{class:"tprev"}), bu=Tex.thumbOf(texBrush.src); if(bu) big.style.backgroundImage="url("+bu+")";
     T.append(el("div",{class:"trow"},
-      el("button",{text:"‹",title:"Предыдущая ( [ или колесо )",on:{click:()=>cycleTex(-1)}}), big,
+      el("button",{text:"‹",title:_t("Предыдущая ( [ или колесо )"),on:{click:()=>cycleTex(-1)}}), big,
       el("b",{text:Tex.nameOf(texBrush.src),style:"min-width:130px;text-align:center"}),
-      el("button",{text:"›",title:"Следующая ( ] или колесо )",on:{click:()=>cycleTex(1)}}),
-      el("span",{class:"mono meta",text:sz[0]+"×"+sz[1]+" мм · "+texBrush.rot+"°"}),
-      el("button",{text:"−",title:"Мельче (Shift+колесо)","aria-label":"Масштаб меньше",on:{click:()=>scaleTex(1/1.1)}}),
-      el("button",{text:"+",title:"Крупнее (Shift+колесо)","aria-label":"Масштаб больше",on:{click:()=>scaleTex(1.1)}}),
-      el("button",{text:"⟳ 90°",title:"Повернуть текстуру (R)",on:{click:rotTexBrush}}),
-      Handoff.button(()=>{ ensureBrush(); return {kind:"tex",tex:brushTex()}; },{text:"Передать",cls:"inline"})));
-    T.append(el("div",{class:"meta",text:"Красим: "+SCOPES.find(x=>x[0]===scope)[1].toLowerCase()+". Клик по стене, полу или предмету — наложить. [ ] или колесо (в прогулке) — сменить, Shift+колесо — масштаб, R — повернуть, V — область, C — взять с поверхности."}));
+      el("button",{text:"›",title:_t("Следующая ( ] или колесо )"),on:{click:()=>cycleTex(1)}}),
+      el("span",{class:"mono meta",text:sz[0]+"×"+sz[1]+_t(" мм · ")+texBrush.rot+"°"}),
+      el("button",{text:"−",title:_t("Мельче (Shift+колесо)"),"aria-label":_t("Масштаб меньше"),on:{click:()=>scaleTex(1/1.1)}}),
+      el("button",{text:"+",title:_t("Крупнее (Shift+колесо)"),"aria-label":_t("Масштаб больше"),on:{click:()=>scaleTex(1.1)}}),
+      el("button",{text:"⟳ 90°",title:_t("Повернуть текстуру (R)"),on:{click:rotTexBrush}}),
+      Handoff.button(()=>{ ensureBrush(); return {kind:"tex",tex:brushTex()}; },{text:_t("Передать"),cls:"inline"})));
+    T.append(el("div",{class:"meta",text:_t("Красим: ")+SCOPES.find(x=>x[0]===scope)[1].toLowerCase()+_t(". Клик по стене, полу или предмету — наложить. [ ] или колесо (в прогулке) — сменить, Shift+колесо — масштаб, R — повернуть, V — область, C — взять с поверхности.")}));
   } else if(tool==="add"){
     const L=addList(); const cur=L[((addIdx%L.length)+L.length)%L.length];
     T.append(el("div",{class:"brush"},
-      el("button",{text:"‹",title:"Предыдущий ( [ или колесо )",on:{click:()=>cycle(-1)}}),
+      el("button",{text:"‹",title:_t("Предыдущий ( [ или колесо )"),on:{click:()=>cycle(-1)}}),
       el("b",{text:cur?cur.name:"—",style:"min-width:160px;text-align:center"}),
-      el("button",{text:"›",title:"Следующий ( ] или колесо )",on:{click:()=>cycle(1)}})));
-    T.append(el("div",{class:"meta",text:"Клик — поставить, можно ставить подряд. Колесо — другой предмет, R — повернуть, Esc — выйти."}));
+      el("button",{text:"›",title:_t("Следующий ( ] или колесо )"),on:{click:()=>cycle(1)}})));
+    T.append(el("div",{class:"meta",text:_t("Клик — поставить, можно ставить подряд. Колесо — другой предмет, R — повернуть, Esc — выйти.")}));
   } else if(tool==="move"){
-    T.append(el("div",{class:"meta",text:placing?"Предмет у вас в руках: клик или G — поставить, R — повернуть.":"Наведите прицел на предмет и кликните или нажмите G."}));
+    T.append(el("div",{class:"meta",text:placing?_t("Предмет у вас в руках: клик или G — поставить, R — повернуть."):_t("Наведите прицел на предмет и кликните или нажмите G.")}));
   }
   renderBrushPick();
 }
@@ -1767,26 +1767,26 @@ function renderTools(){
    when a colour or texture arrives): nothing is interrupted, a bar offers "Взять" (key Y); only the newest offer is kept. Nothing is stored anywhere. */
 Handoff.say=toast; $("hoLine").append(Handoff.mountSelect());
 let handIn=null;
-const HAND_FIN={matte:"матовый",satin:"сатин",gloss:"глянец",metal:"металл"};
+const HAND_FIN={matte:_t("матовый"),satin:_t("сатин"),gloss:_t("глянец"),metal:_t("металл")};
 function handBusy(h){
   if(ptr.drag||(placing&&placing.moveId)||(xf&&xf.busy())) return true;
   if(document.querySelector('[role="dialog"],[role="alertdialog"],#presetsDlg')||!$("welcome").hidden) return true;
   return !!(placing&&placing.temp&&h.kind!=="model");
 }
 function handText(h){
-  const who=(h.from&&h.from.name)||"Кто-то";
-  if(h.kind==="color") return who+" передал цвет "+h.color.toUpperCase()+(h.finish?" · "+HAND_FIN[h.finish]:"");
-  if(h.kind==="model") return who+" передал мебель «"+(models.get(h.model)?.name||"Модель")+"»";
-  return who+" передал текстуру «"+Tex.nameOf(h.tex)+"»";
+  const who=(h.from&&h.from.name)||_t("Кто-то");
+  if(h.kind==="color") return who+_t(" передал цвет ")+h.color.toUpperCase()+(h.finish?" · "+HAND_FIN[h.finish]:"");
+  if(h.kind==="model") return who+_t(" передал мебель «")+(models.get(h.model)?.name||_t("Модель"))+"»";
+  return who+_t(" передал текстуру «")+Tex.nameOf(h.tex)+"»";
 }
 function handBar(h){
   let b=$("handBar"); if(!h){ b?.remove(); handIn=null; return; }
   if(!b){ b=el("div",{id:"handBar",class:"panel",role:"status"}); document.body.append(b); }
   b.textContent="";
-  const who=(h.from&&h.from.name)||"Кто-то", sw=el("span",{class:"hsw"});
+  const who=(h.from&&h.from.name)||_t("Кто-то"), sw=el("span",{class:"hsw"});
   if(h.kind==="color") sw.style.background=h.color; else sw.hidden=true;
-  b.append(sw,el("span",{class:"htx",text:who+" передал: "+(h.kind==="color"?h.color.toUpperCase()+(h.finish?" · "+HAND_FIN[h.finish]:""):h.kind==="model"?"«"+(models.get(h.model)?.name||"Модель")+"»":"«"+Tex.nameOf(h.tex)+"»")}),
-    el("button",{class:"primary",text:"Взять",title:"Взять (Y)",on:{click:()=>takeHand(h)}}),el("button",{class:"ghost",text:"✕","aria-label":"Отклонить",on:{click:()=>handBar(null)}}));
+  b.append(sw,el("span",{class:"htx",text:who+_t(" передал: ")+(h.kind==="color"?h.color.toUpperCase()+(h.finish?" · "+HAND_FIN[h.finish]:""):h.kind==="model"?"«"+(models.get(h.model)?.name||_t("Модель"))+"»":"«"+Tex.nameOf(h.tex)+"»")}),
+    el("button",{class:"primary",text:_t("Взять"),title:_t("Взять (Y)"),on:{click:()=>takeHand(h)}}),el("button",{class:"ghost",text:"✕","aria-label":_t("Отклонить"),on:{click:()=>handBar(null)}}));
 }
 function takeHand(h){
   if(!canWrite||variantView) return;
@@ -1795,16 +1795,16 @@ function takeHand(h){
     const prev={i:brushIdx,c:brush[brushIdx],f:brushFinish,t:tool};
     brush[brushIdx]=h.color; brushFinish=h.finish||null; saveBrush(); P_addRecent(h.color);
     if(tool!=="paint") setTool("paint"); else renderTools();
-    toast(handText(h),{text:"Вернуть прежний",fn:()=>{ brushIdx=prev.i; brush[prev.i]=prev.c; brushFinish=prev.f; saveBrush(); if(prev.t!=="paint"){ if(prev.t) { tool=null; setTool(prev.t); } else setTool(null); } else renderTools(); }});
+    toast(handText(h),{text:_t("Вернуть прежний"),fn:()=>{ brushIdx=prev.i; brush[prev.i]=prev.c; brushFinish=prev.f; saveBrush(); if(prev.t!=="paint"){ if(prev.t) { tool=null; setTool(prev.t); } else setTool(null); } else renderTools(); }});
   } else if(h.kind==="tex"){
-    if(!Tex.exists(h.tex)){ toast("Такой текстуры у вас нет в библиотеке."); return; }
+    if(!Tex.exists(h.tex)){ toast(_t("Такой текстуры у вас нет в библиотеке.")); return; }
     const prev={b:JSON.parse(JSON.stringify(texBrush)),t:tool};
     setBrushFrom(h.tex); if(tool!=="tex") setTool("tex"); else renderTools();
-    toast(handText(h),{text:"Вернуть прежний",fn:()=>{ texBrush=prev.b; saveTexBrush(); if(prev.t!=="tex"){ if(prev.t){ tool=null; setTool(prev.t); } else setTool(null); } else renderTools(); renderLib(); }});
+    toast(handText(h),{text:_t("Вернуть прежний"),fn:()=>{ texBrush=prev.b; saveTexBrush(); if(prev.t!=="tex"){ if(prev.t){ tool=null; setTool(prev.t); } else setTool(null); } else renderTools(); renderLib(); }});
   } else {
-    if(!models.has(h.model)){ toast("Этой модели нет в вашей библиотеке."); return; }
+    if(!models.has(h.model)){ toast(_t("Этой модели нет в вашей библиотеке.")); return; }
     startPlacing({doc:{type:"model",model:h.model,r:0,s:1}});
-    toast(handText(h)+" — поставьте её кликом");
+    toast(handText(h)+_t(" — поставьте её кликом"));
   }
 }
 function onHandoff(h){
@@ -1855,7 +1855,7 @@ function renderPeers(){
     if(!at){ v.group.visible=false; v.tag.hidden=true; continue; }
     v.group.visible=true; v.group.position.set(+at[0]||0,walking?(+at[1]||1.6)-EYE:(+at[1]||0),+at[2]||0); v.group.rotation.y=+pr.yaw||0;
     v.group.userData.body.forEach(b=>b.visible=walking);
-    v.tag.textContent=(p.name||"Гость")+(walking?"":" · смотрит сюда");
+    v.tag.textContent=(p.name||_t("Гость"))+(walking?"":_t(" · смотрит сюда"));
     const wp=v.group.position.clone(); wp.y+=walking?1.85:0.4; wp.project(camera);
     const vis=wp.z<1&&Math.abs(wp.x)<1.2&&Math.abs(wp.y)<1.2;
     v.tag.hidden=!vis; if(vis){ v.tag.style.left=((wp.x+1)/2*innerWidth)+"px"; v.tag.style.top=((1-wp.y)/2*renderer.domElement.clientHeight)+"px"; }
@@ -1873,14 +1873,14 @@ function renderPeers(){
 function renderPeople(){
   const box=$("people"); const peers=Sync.peers();
   box.textContent=""; box.hidden=!peers.length; if(!peers.length) return;
-  box.append(el("span",{class:"label",text:"Здесь "+peers.length}));
+  box.append(el("span",{class:"label",text:_t("Здесь ")+peers.length}));
   const order=[...peers].sort((a,b)=>(b.sameTab?1:0)-(a.sameTab?1:0));
   for(const p of order){
     const inCat=p.page==="catalog";
-    const chip=el("button",{class:"chip"+(p.sameTab?" me":""),title:p.sameTab?"Это вы. Нажмите, чтобы сменить имя":inCat?"Сейчас в каталоге моделей":"Перейти к участнику"});
+    const chip=el("button",{class:"chip"+(p.sameTab?" me":""),title:p.sameTab?_t("Это вы. Нажмите, чтобы сменить имя"):inCat?_t("Сейчас в каталоге моделей"):_t("Перейти к участнику")});
     const d=el("span",{class:"dot"}); d.style.background=HEXRE.test(p.color||"")?p.color:"#888"; chip.append(d);
-    chip.append(document.createTextNode(p.sameTab?(p.name||"Вы")+" (вы)":(p.name||"Гость")+(inCat?" · в каталоге":"")));
-    chip.onclick=p.sameTab?renameMe:inCat?()=>toast((p.name||"Гость")+" сейчас в каталоге моделей."):()=>goTo(p);
+    chip.append(document.createTextNode(p.sameTab?(p.name||_t("Вы"))+_t(" (вы)"):(p.name||_t("Гость"))+(inCat?_t(" · в каталоге"):"")));
+    chip.onclick=p.sameTab?renameMe:inCat?()=>toast((p.name||_t("Гость"))+_t(" сейчас в каталоге моделей.")):()=>goTo(p);
     box.append(chip);
   }
 }
@@ -1903,7 +1903,7 @@ function askName(title,initial,cancelable){
     inp.onkeydown=e=>{ if(e.key==="Escape"&&cancelable) done(null); };
   });
 }
-async function renameMe(){ const n=await askName("Изменить имя",Sync.profile.name,true); if(n) Sync.setName(n); }
+async function renameMe(){ const n=await askName(_t("Изменить имя"),Sync.profile.name,true); if(n) Sync.setName(n); }
 
 /* ---------------- sync wiring ---------------- */
 function validPaint(v){ return v&&typeof v.name==="string"&&HEXRE.test(v.color||""); }
@@ -1935,27 +1935,27 @@ function applyState(s){
   applyAllPaint(); renderCtx(true); renderLib(); renderTools(); pv?.upd();
 }
 /* ---------------- house model update (editor) ---------------- */
-const HOUSE_ERR={forbidden:"Менять модель дома может только редактор.",get too_large(){ return "Файл больше "+Env.maxModelMb+" МБ. Уменьшите модель (например, в Blender) и попробуйте снова."; },
-  not_glb:"Это не подходящий файл: нужен целый .glb (glTF 2.0).",network:"Нет связи с сервером. Проверьте интернет и повторите.",not_found:"Эта версия больше недоступна.",no_source:"Основная модель дома недоступна на сервере.",upload_failed:"Не удалось загрузить файл. Попробуйте ещё раз."};
-const houseErr=e=>HOUSE_ERR[e&&e.code]||"Не удалось обновить модель дома ("+((e&&e.message)||"ошибка")+").";
+const HOUSE_ERR={forbidden:_t("Менять модель дома может только редактор."),get too_large(){ return _t("Файл больше ")+Env.maxModelMb+_t(" МБ. Уменьшите модель (например, в Blender) и попробуйте снова."); },
+  not_glb:_t("Это не подходящий файл: нужен целый .glb (glTF 2.0)."),network:_t("Нет связи с сервером. Проверьте интернет и повторите."),not_found:_t("Эта версия больше недоступна."),no_source:_t("Основная модель дома недоступна на сервере."),upload_failed:_t("Не удалось загрузить файл. Попробуйте ещё раз.")};
+const houseErr=e=>HOUSE_ERR[e&&e.code]||_t("Не удалось обновить модель дома (")+((e&&e.message)||_t("ошибка"))+").";
 function houseProgress(txt,frac){ const b=$("houseUp"); b.hidden=!txt; if(!txt) return; $("houseUpTxt").textContent=txt; const p=$("houseUpBar"); p.hidden=frac==null; if(frac!=null) p.value=Math.round(frac*100); }
 $("bHouse").onclick=()=>{ if(canWrite) $("houseIn").click(); };
 $("houseIn").onchange=async e=>{
   const f=e.target.files[0]; e.target.value=""; if(!f) return;
-  if(!/\.glb$/i.test(f.name)){ toast("Нужен файл в формате .glb"); return; }
+  if(!/\.glb$/i.test(f.name)){ toast(_t("Нужен файл в формате .glb")); return; }
   if(f.size>Env.maxModelMb*1048576){ toast(HOUSE_ERR.too_large); return; }
-  if(f.size>30*1048576){ if(!await bigWarn(BIG_TEXT+" Модель дома будет заменена для всех участников; предыдущая версия сохранится в истории. Размер файла: "+mbOf(f.size)+".")) return; }
-  else if(!confirm("Заменить модель дома для всех участников? Предыдущая версия сохранится в истории.")) return;
+  if(f.size>30*1048576){ if(!await bigWarn(BIG_TEXT+_t(" Модель дома будет заменена для всех участников; предыдущая версия сохранится в истории. Размер файла: ")+mbOf(f.size)+".")) return; }
+  else if(!confirm(_t("Заменить модель дома для всех участников? Предыдущая версия сохранится в истории."))) return;
   $("bHouse").disabled=true;
   try{
-    houseProgress("Проверяю файл…");
+    houseProgress(_t("Проверяю файл…"));
     const head=new Uint8Array(await f.slice(0,12).arrayBuffer());
     if(String.fromCharCode(...head.slice(0,4))!=="glTF") throw Object.assign(new Error("not_glb"),{code:"not_glb"});
     if(f.size<=BIG_WARN){ const gl=await new Promise((res,rej)=>f.arrayBuffer().then(buf=>loader.parse(buf,"",res,rej),rej)); disposeHouse(gl.scene); } // must parse, otherwise nobody gets it (big files: the server checks the header and size)
-    houseProgress("Загружаю на сервер… 0%",0);
-    const hr=await Sync.uploadHouse(f,upProgressCb("Загружаю на сервер…",f.size));
+    houseProgress(_t("Загружаю на сервер… 0%"),0);
+    const hr=await Sync.uploadHouse(f,upProgressCb(_t("Загружаю на сервер…"),f.size));
     houseProgress("");
-    if(hr&&hr.compressed) toast("Модель дома обновлена: было "+mbText(hr.sizeOrig)+" → стало "+mbText(hr.sizeLite)+". Оригинал сохранён.");
+    if(hr&&hr.compressed) toast(_t("Модель дома обновлена: было ")+mbText(hr.sizeOrig)+_t(" → стало ")+mbText(hr.sizeLite)+_t(". Оригинал сохранён."));
     if(!$("houseHist").hidden) renderHist();
   }catch(err){ houseProgress(""); toast(houseErr(err)); console.warn(err); }
   finally{ $("bHouse").disabled=false; }
@@ -1964,26 +1964,26 @@ $("houseIn").onchange=async e=>{
 if(Env.sandbox){
 $("bPull").onclick=async()=>{
   if(!canWrite) return;
-  if(!await sandboxDialog({title:"Модель дома из основной",text:"Текущая модель дома будет заменена копией из основной среды для всех участников тренировки. Предыдущая версия сохранится в истории. В основной среде ничего не меняется.",ok:"Взять модель"})) return;
+  if(!await sandboxDialog({title:_t("Модель дома из основной"),text:_t("Текущая модель дома будет заменена копией из основной среды для всех участников тренировки. Предыдущая версия сохранится в истории. В основной среде ничего не меняется."),ok:_t("Взять модель")})) return;
   $("bPull").disabled=true;
-  try{ await Sync.pullHouse(); toast("Модель дома обновлена из основной среды."); if(!$("houseHist").hidden) renderHist(); }
+  try{ await Sync.pullHouse(); toast(_t("Модель дома обновлена из основной среды.")); if(!$("houseHist").hidden) renderHist(); }
   catch(err){ toast(houseErr(err)); }
   finally{ $("bPull").disabled=false; }
 };
 $("bReset").onclick=async()=>{
   if(!canWrite) return;
-  const r=await sandboxDialog({title:"Сбросить всё",text:"Будут удалены все покраски, детали, текстуры на поверхностях и мебель в сцене — у всех участников. Модель дома останется.",ok:"Сбросить",danger:true,
-    check:"и библиотеку тоже (загруженные модели, текстуры и папки)"});
+  const r=await sandboxDialog({title:_t("Сбросить всё"),text:_t("Будут удалены все покраски, детали, текстуры на поверхностях и мебель в сцене — у всех участников. Модель дома останется."),ok:_t("Сбросить"),danger:true,
+    check:_t("и библиотеку тоже (загруженные модели, текстуры и папки)")});
   if(!r) return;
   $("bReset").disabled=true;
-  try{ await Sync.resetSandbox(r.checked); }catch(err){ toast("Не удалось сбросить: "+houseErr(err)); $("bReset").disabled=false; }
+  try{ await Sync.resetSandbox(r.checked); }catch(err){ toast(_t("Не удалось сбросить: ")+houseErr(err)); $("bReset").disabled=false; }
 };
 }
 function sandboxDialog({title,text,ok,danger,check}){
   return new Promise(res=>{
     const prev=document.activeElement;
     const cb=check?el("input",{type:"checkbox",id:"sbCheck"}):null;
-    const okB=el("button",{class:danger?"danger":"",text:ok,on:{click:()=>done({checked:!!(cb&&cb.checked)})}}), noB=el("button",{class:"ghost",text:"Отмена",on:{click:()=>done(null)}});
+    const okB=el("button",{class:danger?"danger":"",text:ok,on:{click:()=>done({checked:!!(cb&&cb.checked)})}}), noB=el("button",{class:"ghost",text:_t("Отмена"),on:{click:()=>done(null)}});
     const dlg=el("div",{class:"panel pv-dlg",role:"alertdialog","aria-modal":"true","aria-labelledby":"sbTitle"},el("h2",{id:"sbTitle",text:title}),el("div",{text}),
       ...(cb?[el("label",{class:"sb-check"},cb,el("span",{text:check}))]:[]),el("div",{class:"bigwarn-btns"},noB,okB));
     const back=el("div",{class:"pv-back",id:"sandboxDlg"},dlg); document.body.append(back);
@@ -1993,15 +1993,15 @@ function sandboxDialog({title,text,ok,danger,check}){
   });
 }
 /* ---------------- furniture variants (presets): the whole set of items saved under a name ---------------- */
-const PRESET_ERR={forbidden:"Менять варианты может только редактор.",name_taken:"Вариант с таким именем уже есть.",too_many_presets:"Можно хранить не больше 50 вариантов: удалите ненужный.",
-  invalid:"Имя: от 1 до 60 символов.",not_found:"Этого варианта уже нет (его удалили).",auto_preset:"Автосохранение не переименовывают и не перезаписывают.",network:"Нет связи с сервером. Повторите."};
-const presetErr=e=>PRESET_ERR[e&&e.code]||"Не получилось ("+((e&&e.message)||"ошибка")+").";
-const presetDoneText=(name,applied,skipped)=>"Применён «"+name+"»: "+plural(applied,"предмет","предмета","предметов")+(skipped?", "+skipped+" пропущено — их моделей больше нет в библиотеке":"");
+const PRESET_ERR={forbidden:_t("Менять варианты может только редактор."),name_taken:_t("Вариант с таким именем уже есть."),too_many_presets:_t("Можно хранить не больше 50 вариантов: удалите ненужный."),
+  invalid:_t("Имя: от 1 до 60 символов."),not_found:_t("Этого варианта уже нет (его удалили)."),auto_preset:_t("Автосохранение не переименовывают и не перезаписывают."),network:_t("Нет связи с сервером. Повторите.")};
+const presetErr=e=>PRESET_ERR[e&&e.code]||_t("Не получилось (")+((e&&e.message)||_t("ошибка"))+").";
+const presetDoneText=(name,applied,skipped)=>_t("Применён «")+name+"»: "+plural(applied,_t("предмет"),_t("предмета"),_t("предметов"))+(skipped?", "+skipped+_t(" пропущено — их моделей больше нет в библиотеке"):"");
 /* every open tab: the items are replaced where they stand (camera, mode, walk position, tool stay); what refers to the old items is dropped */
 function onItemsReplaced(m){
   if(variantView){   // somebody applied a variant: it waits for the moment this screen leaves the variant view
     variantView.real=new Map(Object.entries(m.items&&typeof m.items==="object"?m.items:{}).filter(([,v])=>validItem(v)).map(([k,v])=>[k,normDoc(v)]));
-    undo.length=0; undoKey=null; const p=m.preset||{}; if(p.by!==myId) toast(presetDoneText(p.name||"",p.applied|0,p.skipped|0)+" (после выхода из просмотра варианта)"); presetsChanged(); return;
+    undo.length=0; undoKey=null; const p=m.preset||{}; if(p.by!==myId) toast(presetDoneText(p.name||"",p.applied|0,p.skipped|0)+_t(" (после выхода из просмотра варианта)")); presetsChanged(); return;
   }
   if(xf) xf.cancel();
   if(placing) cancelPlacing();
@@ -2043,7 +2043,7 @@ function openPresets(){
 }
 function presetMeta(p){
   const who=p.byName||"", when=fmtDate(p.at);
-  return plural(p.count,"предмет","предмета","предметов")+" · "+(who?who+", ":"")+when;
+  return plural(p.count,_t("предмет"),_t("предмета"),_t("предметов"))+" · "+(who?who+", ":"")+when;
 }
 async function presetAct(id,fn,after){
   if(presetUi.busy) return; presetUi.busy=true; presetUi.errs[id]=""; renderPresets();
@@ -2056,55 +2056,55 @@ function renderPresets(){
   const keepFocus=document.activeElement&&document.activeElement.dataset&&document.activeElement.dataset.f, keepVal=document.activeElement&&document.activeElement.tagName==="INPUT"?document.activeElement.value:null;
   dlg.textContent="";
   const edit=canWrite, cur=presetData.current, manual=presetData.presets.filter(p=>!p.auto), autos=presetData.presets.filter(p=>p.auto);
-  dlg.append(el("div",{class:"pr-head"},el("h2",{id:"presetsTitle",text:"Варианты расстановки"}),el("button",{class:"ghost",text:"Закрыть","aria-label":"Закрыть",on:{click:closePresets}})));
-  dlg.append(el("div",{class:"meta",text:"В вариант входит вся мебель; покраска дома, цвета и модели не меняются. Варианты общие для всех."+(edit?"":" Менять их может только редактор.")}));
-  dlg.append(el("div",{class:"pr-save"},el("button",{class:"ghost",text:presetUi.zip==="current"?"Готовлю архив…":"Скачать картинки моделей текущей расстановки",disabled:presetUi.zip?"":null,on:{click:()=>downloadModelsZip("current","current")}})));
+  dlg.append(el("div",{class:"pr-head"},el("h2",{id:"presetsTitle",text:_t("Варианты расстановки")}),el("button",{class:"ghost",text:_t("Закрыть"),"aria-label":_t("Закрыть"),on:{click:closePresets}})));
+  dlg.append(el("div",{class:"meta",text:_t("В вариант входит вся мебель; покраска дома, цвета и модели не меняются. Варианты общие для всех.")+(edit?"":_t(" Менять их может только редактор."))}));
+  dlg.append(el("div",{class:"pr-save"},el("button",{class:"ghost",text:presetUi.zip==="current"?_t("Готовлю архив…"):_t("Скачать картинки моделей текущей расстановки"),disabled:presetUi.zip?"":null,on:{click:()=>downloadModelsZip("current","current")}})));
   if(presetUi.errs.current) dlg.append(el("div",{class:"pr-err",role:"alert",text:presetUi.errs.current}));
   if(edit){
     if(presetUi.saving){
-      const inp=el("input",{type:"text",maxlength:"60",placeholder:"Название, например «Без шкафа в спальне»","aria-label":"Название варианта","data-f":"save"});
+      const inp=el("input",{type:"text",maxlength:"60",placeholder:_t("Название, например «Без шкафа в спальне»"),"aria-label":_t("Название варианта"),"data-f":"save"});
       const go=()=>{ const name=inp.value.trim(); if(!name){ presetUi.saveErr=PRESET_ERR.invalid; renderPresets(); return; }
         presetUi.busy=true; presetUi.saveErr=""; renderPresets();
-        Sync.savePreset(name).then(()=>{ presetUi.busy=false; presetUi.saving=false; toast("Сохранено: «"+name+"»"); refreshPresets(); },e=>{ presetUi.busy=false; presetUi.saveErr=presetErr(e); presetUi.saveVal=name; renderPresets(); }); };
+        Sync.savePreset(name).then(()=>{ presetUi.busy=false; presetUi.saving=false; toast(_t("Сохранено: «")+name+"»"); refreshPresets(); },e=>{ presetUi.busy=false; presetUi.saveErr=presetErr(e); presetUi.saveVal=name; renderPresets(); }); };
       inp.addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); go(); } });
       inp.value=presetUi.saveVal||"";
-      dlg.append(el("div",{class:"pr-save"},inp,el("button",{text:"Сохранить",on:{click:go}}),el("button",{class:"ghost",text:"Отмена",on:{click:()=>{ presetUi.saving=false; presetUi.saveErr=""; presetUi.saveVal=""; renderPresets(); }}})));
+      dlg.append(el("div",{class:"pr-save"},inp,el("button",{text:_t("Сохранить"),on:{click:go}}),el("button",{class:"ghost",text:_t("Отмена"),on:{click:()=>{ presetUi.saving=false; presetUi.saveErr=""; presetUi.saveVal=""; renderPresets(); }}})));
       if(presetUi.busy) dlg.querySelectorAll(".pr-save button,.pr-save input").forEach(b=>b.disabled=true);
-    } else dlg.append(el("div",{class:"pr-save"},el("button",{text:"Сохранить текущую как…","data-f":"savebtn",on:{click:()=>{ presetUi.saving=true; presetUi.saveVal=""; renderPresets(); }}})));
+    } else dlg.append(el("div",{class:"pr-save"},el("button",{text:_t("Сохранить текущую как…"),"data-f":"savebtn",on:{click:()=>{ presetUi.saving=true; presetUi.saveVal=""; renderPresets(); }}})));
     if(presetUi.saveErr) dlg.append(el("div",{class:"pr-err",role:"alert",text:presetUi.saveErr}));
   }
   const row=p=>{
     const isCur=cur&&cur.id===p.id, r=el("div",{class:"pr-row"+(isCur?" cur":"")});
     const top=el("div",{class:"pr-top"});
     if(presetUi.rename===p.id){
-      const inp=el("input",{type:"text",maxlength:"60","aria-label":"Новое название","data-f":"ren"}); inp.value=presetUi.renameVal!=null?presetUi.renameVal:p.name;
+      const inp=el("input",{type:"text",maxlength:"60","aria-label":_t("Новое название"),"data-f":"ren"}); inp.value=presetUi.renameVal!=null?presetUi.renameVal:p.name;
       const go=()=>{ const name=inp.value.trim(); if(!name){ presetUi.errs[p.id]=PRESET_ERR.invalid; renderPresets(); return; }
         presetAct(p.id,()=>Sync.renamePreset(p.id,name),()=>{ presetUi.rename=null; presetUi.renameVal=null; }).then(()=>{ if(presetUi.errs[p.id]){ presetUi.renameVal=name; renderPresets(); } }); };
       inp.addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); go(); } });
-      top.append(inp,el("button",{text:"Сохранить",on:{click:go}}),el("button",{class:"ghost",text:"Отмена",on:{click:()=>{ presetUi.rename=null; presetUi.renameVal=null; renderPresets(); }}}));
+      top.append(inp,el("button",{text:_t("Сохранить"),on:{click:go}}),el("button",{class:"ghost",text:_t("Отмена"),on:{click:()=>{ presetUi.rename=null; presetUi.renameVal=null; renderPresets(); }}}));
     } else {
       top.append(el("span",{class:"pr-name",text:p.name}));
-      if(isCur) top.append(el("span",{class:"pr-badge"+(cur.modified?" mod":""),text:cur.modified?"применён, изменено после применения":"применён"}));
+      if(isCur) top.append(el("span",{class:"pr-badge"+(cur.modified?" mod":""),text:cur.modified?_t("применён, изменено после применения"):_t("применён")}));
     }
     r.append(top,el("div",{class:"meta",text:presetMeta(p)}));
     if(edit&&presetUi.rename!==p.id){
-      const b=[el("button",{text:"Применить",on:{click:()=>doApply(p)}})];
-      if(!p.auto) b.push(el("button",{class:"ghost",text:"Перезаписать",on:{click:()=>doOverwrite(p)}}),el("button",{class:"ghost",text:"Переименовать",on:{click:()=>{ presetUi.rename=p.id; presetUi.renameVal=null; renderPresets(); }}}));
-      b.push(el("button",{class:"ghost danger",text:"Удалить",on:{click:()=>doDelete(p)}}));
+      const b=[el("button",{text:_t("Применить"),on:{click:()=>doApply(p)}})];
+      if(!p.auto) b.push(el("button",{class:"ghost",text:_t("Перезаписать"),on:{click:()=>doOverwrite(p)}}),el("button",{class:"ghost",text:_t("Переименовать"),on:{click:()=>{ presetUi.rename=p.id; presetUi.renameVal=null; renderPresets(); }}}));
+      b.push(el("button",{class:"ghost danger",text:_t("Удалить"),on:{click:()=>doDelete(p)}}));
       r.append(el("div",{class:"pr-btns"},...b));
     }
     if(presetUi.rename!==p.id) r.append(el("div",{class:"pr-btns"},
-      el("button",{class:"ghost",text:presetUi.zip===p.id?"Готовлю архив…":"Скачать картинки моделей",disabled:presetUi.zip?"":null,on:{click:()=>downloadModelsZip(p.id,p.id)}}),
-      Sync.canEdit?el("button",{class:"ghost",text:"Видео",title:"Пролёт камеры по этому варианту",on:{click:()=>{ closePresets(); vid.open({presetId:p.id}); }}}):null));
+      el("button",{class:"ghost",text:presetUi.zip===p.id?_t("Готовлю архив…"):_t("Скачать картинки моделей"),disabled:presetUi.zip?"":null,on:{click:()=>downloadModelsZip(p.id,p.id)}}),
+      Sync.canEdit?el("button",{class:"ghost",text:_t("Видео"),title:_t("Пролёт камеры по этому варианту"),on:{click:()=>{ closePresets(); vid.open({presetId:p.id}); }}}):null));
     if(presetUi.errs[p.id]) r.append(el("div",{class:"pr-err",role:"alert",text:presetUi.errs[p.id]}));
     return r;
   };
   const list=el("div",{class:"pr-list"});
-  if(!manual.length) list.append(el("div",{class:"meta",text:"Пока нет сохранённых вариантов."+(edit?" Расставьте мебель и нажмите «Сохранить текущую как…».":"")}));
+  if(!manual.length) list.append(el("div",{class:"meta",text:_t("Пока нет сохранённых вариантов.")+(edit?_t(" Расставьте мебель и нажмите «Сохранить текущую как…»."):"")}));
   manual.forEach(p=>list.append(row(p)));
   dlg.append(list);
   if(autos.length){
-    const det=el("details",{class:"pr-auto"},el("summary",{text:"Автосохранения ("+autos.length+")"}),el("div",{class:"meta",text:"Перед каждым применением текущая расстановка сохраняется сюда; хранятся последние 5."}));
+    const det=el("details",{class:"pr-auto"},el("summary",{text:_t("Автосохранения (")+autos.length+")"}),el("div",{class:"meta",text:_t("Перед каждым применением текущая расстановка сохраняется сюда; хранятся последние 5.")}));
     if(presetUi.autoOpen) det.open=true;
     det.addEventListener("toggle",()=>{ presetUi.autoOpen=det.open; });
     autos.forEach(p=>det.append(row(p))); dlg.append(det);
@@ -2114,17 +2114,17 @@ function renderPresets(){
 }
 async function doApply(p){
   const n=items.size;
-  if(!await sandboxDialog({title:"Применить «"+p.name+"»?",text:"Вся мебель на вилле будет заменена вариантом «"+p.name+"» ("+plural(p.count,"предмет","предмета","предметов")+") — у всех участников сразу."+
-    " Текущая расстановка ("+plural(n,"предмет","предмета","предметов")+") сначала сохранится в «Автосохранения», оттуда её можно вернуть. Ctrl+Z применение не отменит: очередь отмены у всех будет очищена.",ok:"Применить"})) return;
+  if(!await sandboxDialog({title:_t("Применить «")+p.name+"»?",text:_t("Вся мебель на вилле будет заменена вариантом «")+p.name+"» ("+plural(p.count,_t("предмет"),_t("предмета"),_t("предметов"))+_t(") — у всех участников сразу.")+
+    _t(" Текущая расстановка (")+plural(n,_t("предмет"),_t("предмета"),_t("предметов"))+_t(") сначала сохранится в «Автосохранения», оттуда её можно вернуть. Ctrl+Z применение не отменит: очередь отмены у всех будет очищена."),ok:_t("Применить")})) return;
   presetAct(p.id,()=>Sync.applyPreset(p.id),r=>toast(presetDoneText(r.name||p.name,r.applied|0,r.skipped|0)));
 }
 async function doOverwrite(p){
-  if(!await sandboxDialog({title:"Перезаписать «"+p.name+"»?",text:"Вариант «"+p.name+"» ("+plural(p.count,"предмет","предмета","предметов")+") будет заменён текущей расстановкой ("+plural(items.size,"предмет","предмета","предметов")+"). Прежнее содержимое варианта вернуть нельзя.",ok:"Перезаписать",danger:true})) return;
-  presetAct(p.id,()=>Sync.overwritePreset(p.id),()=>toast("Перезаписан: «"+p.name+"»"));
+  if(!await sandboxDialog({title:_t("Перезаписать «")+p.name+"»?",text:_t("Вариант «")+p.name+"» ("+plural(p.count,_t("предмет"),_t("предмета"),_t("предметов"))+_t(") будет заменён текущей расстановкой (")+plural(items.size,_t("предмет"),_t("предмета"),_t("предметов"))+_t("). Прежнее содержимое варианта вернуть нельзя."),ok:_t("Перезаписать"),danger:true})) return;
+  presetAct(p.id,()=>Sync.overwritePreset(p.id),()=>toast(_t("Перезаписан: «")+p.name+"»"));
 }
 async function doDelete(p){
-  if(!await sandboxDialog({title:"Удалить «"+p.name+"»?",text:"Вариант «"+p.name+"» будет удалён для всех. Расстановка на вилле не изменится.",ok:"Удалить",danger:true})) return;
-  presetAct(p.id,()=>Sync.deletePreset(p.id),()=>toast("Удалён: «"+p.name+"»"));
+  if(!await sandboxDialog({title:_t("Удалить «")+p.name+"»?",text:_t("Вариант «")+p.name+_t("» будет удалён для всех. Расстановка на вилле не изменится."),ok:_t("Удалить"),danger:true})) return;
+  presetAct(p.id,()=>Sync.deletePreset(p.id),()=>toast(_t("Удалён: «")+p.name+"»"));
 }
 $("bPresets").onclick=openPresets;
 /* ---------------- variant view: a variant shown on this screen only (the video window) ---------------- */
@@ -2156,27 +2156,27 @@ async function downloadModelsZip(id,key){
   try{
     const{blob,name}=await Sync.modelsZip(id), url=URL.createObjectURL(blob), a=el("a",{href:url,download:name,hidden:""});
     document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),60000);
-  }catch(e){ console.warn(e); presetUi.errs[key]=e.code==="nothing_in_preset"?"В этой расстановке нет моделей из библиотеки.":e.code==="too_large"?"Архив слишком большой для скачивания.":e.code==="not_found"?PRESET_ERR.not_found:"Не удалось скачать, попробуйте ещё раз"; }
+  }catch(e){ console.warn(e); presetUi.errs[key]=e.code==="nothing_in_preset"?_t("В этой расстановке нет моделей из библиотеки."):e.code==="too_large"?_t("Архив слишком большой для скачивания."):e.code==="not_found"?PRESET_ERR.not_found:_t("Не удалось скачать, попробуйте ещё раз"); }
   presetUi.zip=null; if($("presetsDlg")) renderPresets();
 }
-function fmtDate(t){ return new Date(t).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}); }
+function fmtDate(t){ return new Date(t).toLocaleString(I18n.locale,{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}); }
 async function renderHist(){
   const box=$("houseHist"); box.hidden=false; $("bHist").setAttribute("aria-expanded","true");
-  box.textContent=""; box.append(el("span",{class:"label",text:"История версий модели дома"}),el("span",{class:"meta",text:"Загружаю…"}));
-  let info; try{ info=await Sync.houseInfo(); }catch(e){ box.textContent=""; box.append(el("span",{class:"meta",text:"Не удалось получить историю."}),el("button",{class:"ghost",text:"Закрыть",on:{click:closeHist}})); return; }
-  box.textContent=""; box.append(el("span",{class:"label",text:"История версий модели дома"}),
-    el("div",{class:"meta mono",text:"Сейчас: версия "+info.v+", "+fmtDate(info.at)}));
+  box.textContent=""; box.append(el("span",{class:"label",text:_t("История версий модели дома")}),el("span",{class:"meta",text:_t("Загружаю…")}));
+  let info; try{ info=await Sync.houseInfo(); }catch(e){ box.textContent=""; box.append(el("span",{class:"meta",text:_t("Не удалось получить историю.")}),el("button",{class:"ghost",text:_t("Закрыть"),on:{click:closeHist}})); return; }
+  box.textContent=""; box.append(el("span",{class:"label",text:_t("История версий модели дома")}),
+    el("div",{class:"meta mono",text:_t("Сейчас: версия ")+info.v+", "+fmtDate(info.at)}));
   const h=info.history||[];
-  if(!h.length) box.append(el("span",{class:"meta",text:"Пока нет прошлых версий."}));
+  if(!h.length) box.append(el("span",{class:"meta",text:_t("Пока нет прошлых версий.")}));
   for(const x of h){
-    box.append(el("div",{class:"hrow"},el("span",{class:"mono",text:fmtDate(x.at)+" · "+(x.size/1048576).toFixed(1)+" МБ"}),
-      el("button",{text:"Вернуть",on:{click:async ev=>{
-        if(!confirm("Вернуть версию от "+fmtDate(x.at)+"? Текущая сохранится в истории.")) return;
+    box.append(el("div",{class:"hrow"},el("span",{class:"mono",text:fmtDate(x.at)+" · "+(x.size/1048576).toFixed(1)+_t(" МБ")}),
+      el("button",{text:_t("Вернуть"),on:{click:async ev=>{
+        if(!confirm(_t("Вернуть версию от ")+fmtDate(x.at)+_t("? Текущая сохранится в истории."))) return;
         ev.target.disabled=true;
         try{ await Sync.restoreHouse(x.name); renderHist(); }catch(err){ toast(houseErr(err)); ev.target.disabled=false; }
       }}})));
   }
-  box.append(el("button",{class:"ghost",text:"Закрыть",on:{click:closeHist}}));
+  box.append(el("button",{class:"ghost",text:_t("Закрыть"),on:{click:closeHist}}));
 }
 function closeHist(){ $("houseHist").hidden=true; $("bHist").setAttribute("aria-expanded","false"); }
 $("bHist").onclick=()=>{ if(!canWrite) return; if($("houseHist").hidden) renderHist(); else closeHist(); };
@@ -2193,8 +2193,8 @@ function boot(){
   applyRole();
   Sync.on("welcome",()=>{ canWrite=Sync.canEdit&&!variantView; applyRole(); });
   Sync.on("state",applyState);
-  Sync.on("status",ok=>banner(ok?"":"Нет связи с сервером. Переподключаюсь…"));
-  Sync.on("error",m=>{ toast(m.code==="forbidden"?"Режим просмотра: менять сцену нельзя.":"Сервер не принял изменение."); });
+  Sync.on("status",ok=>banner(ok?"":_t("Нет связи с сервером. Переподключаюсь…")));
+  Sync.on("error",m=>{ toast(m.code==="forbidden"?_t("Режим просмотра: менять сцену нельзя."):_t("Сервер не принял изменение.")); });
   Sync.on("peers",()=>renderPeople());
   Sync.on("paint.set",m=>{ if(validPaint(m.doc)){ paint.set(m.id,m.doc); applyAllPaint(); renderCtx(true); } });
   Sync.on("paint.reset",m=>{ paint.delete(m.id); applyAllPaint(); renderCtx(true); });
@@ -2218,7 +2218,7 @@ function boot(){
   Sync.on("house.updated",m=>onHouseVersion(m.v,true));
   Sync.on("items.replaced",onItemsReplaced);
   for(const t of ["preset.added","preset.updated","preset.deleted"]) Sync.on(t,()=>presetsChanged());
-  Sync.on("sandbox.reset",()=>{ toast("Тренировочная среда сброшена. Перезагружаю сцену…"); setTimeout(()=>location.reload(),600); });
+  Sync.on("sandbox.reset",()=>{ toast(_t("Тренировочная среда сброшена. Перезагружаю сцену…")); setTimeout(()=>location.reload(),600); });
   Sync.on("texture.added",m=>{ if(validTex(m.doc)){ Tex.library.set(m.id,m.doc); libVer++; renderLib(); renderCtx(); renderTools(); } });
   Sync.on("texture.updated",m=>{ if(validTex(m.doc)&&Tex.library.has(m.id)){ Tex.library.set(m.id,m.doc); libVer++; applyAllPaint(); refreshItemTex(); renderLib(); renderCtx(); renderTools(); ti?.upd(); } });
   Sync.on("texture.removed",m=>{ Tex.library.delete(m.id); Tex.forget(m.id); libVer++; applyAllPaint(); refreshItemTex(); renderLib(); renderCtx(); renderTools(); ti?.upd(); });
@@ -2226,7 +2226,7 @@ function boot(){
   Sync.on("handoff",onHandoff);
   const go=()=>Sync.connect();
   if(Sync.profile.name) go();
-  else askName("Как вас зовут?","",false).then(n=>{ Sync.setName(n); go(); });
+  else askName(_t("Как вас зовут?"),"",false).then(n=>{ Sync.setName(n); go(); });
 }
 /* read-only snapshot for the Playwright test (tests/house.e2e.js) */
 window.__villa=()=>({modelReady:modelReady.size>0,preview:pv?{az:pv.controls.getAzimuthalAngle(),polar:pv.controls.getPolarAngle(),loaded:!!pv.mv.obj}:null,
