@@ -386,6 +386,13 @@ body.variant-view #videoPanel{top:calc(90px + env(safe-area-inset-top,0px))}
   #videoPanel{left:12px;right:12px;width:auto;top:calc(110px + env(safe-area-inset-top,0px));max-height:calc(100% - 130px)}
   .vd-pt-b button,.vd-row button{min-height:40px}
 }
+/* underground utilities (utilities.js): the switches under the top bar and the hint at a pipe */
+#utilPanel{padding:8px 10px;display:flex;flex-direction:column;gap:4px;min-width:170px;z-index:8}
+#utilPanel label{display:flex;gap:8px;align-items:center;min-height:30px;cursor:pointer}
+#utilPanel input{width:17px;height:17px;margin:0;accent-color:var(--accent)}
+#utilPanel i{width:22px;height:8px;border-radius:4px;flex:none}
+#utilTip{padding:6px 10px;display:flex;flex-direction:column;font-size:13px;pointer-events:none;z-index:9;border-width:2px;white-space:nowrap}
+@media (max-width:720px),(pointer:coarse){ #bUtil,#bUtilTop,#utilPanel label{min-height:44px} }
 @media (prefers-reduced-motion: reduce){*{transition:none!important}}
 </style>
 </head>
@@ -405,6 +412,7 @@ body.variant-view #videoPanel{top:calc(90px + env(safe-area-inset-top,0px))}
   </select>
   <button id="bGhost" aria-pressed="true" hidden title="Проходить сквозь стены, ограды и калитку (клавиша N). Пол остаётся">Сквозь стены</button>
   <button id="bTop" class="ghost" title="Вид сверху">Сверху</button>
+  <button id="bUtil" class="ghost" aria-pressed="false" aria-controls="utilPanel" hidden title="Подземные коммуникации: водопровод, канализация, ливнёвка. Только ваш вид">Коммуникации</button>
   <button id="bCenter" class="ghost" aria-pressed="false" title="Поставить центр вращения: нажмите, затем тап по сцене (на компьютере — двойной клик)">Центр</button>
   <button id="bLib" class="ghost" aria-expanded="true">Мебель</button>
   <button id="bPresets" class="ghost" title="Варианты расстановки мебели: сохранить и сравнить">Варианты</button>
@@ -413,6 +421,14 @@ body.variant-view #videoPanel{top:calc(90px + env(safe-area-inset-top,0px))}
   <button id="bHist" class="ghost" hidden aria-expanded="false">История версий</button>
   <input id="houseIn" type="file" accept=".glb" hidden>
 </div>
+<div id="utilPanel" class="panel" hidden aria-label="Подземные коммуникации">
+  <label><input type="checkbox" id="util-water" checked><i style="background:#1f8fff"></i>Водопровод</label>
+  <label><input type="checkbox" id="util-sewer" checked><i style="background:#c4691c"></i>Канализация</label>
+  <label><input type="checkbox" id="util-storm" checked><i style="background:#10cfc0"></i>Ливнёвка</label>
+  <button id="bUtilTop" title="Вся территория сверху, как план">Вид сверху</button>
+  <span id="utilState" class="meta" role="status" hidden></span>
+</div>
+<div id="utilTip" class="panel" hidden role="tooltip"></div>
 <div id="variantBar" hidden role="status"><span>Просмотр варианта «<b id="variantName"></b>» — только у вас</span><button id="variantExit" type="button">Выйти</button></div>
 <div id="houseUp" class="panel" hidden role="status"><span id="houseUpTxt">Загрузка…</span><progress id="houseUpBar" max="100" value="0"></progress></div>
 <div id="modelDl" class="panel" hidden role="status"><span id="modelDlTxt">Загрузка модели…</span><progress id="modelDlBar" max="100" value="0"></progress></div>
@@ -479,6 +495,7 @@ body.variant-view #videoPanel{top:calc(90px + env(safe-area-inset-top,0px))}
 <script src="/handoff.js"></script>
 <script src="/picker.js"></script>
 <script src="/levels.js"></script>
+<script src="/utilities.js"></script>
 <script src="/xform.js"></script>
 <script src="/video.js"></script>
 <script src="/upq.js"></script>

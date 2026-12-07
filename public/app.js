@@ -130,6 +130,13 @@ let houseShown=false;        // first model is on screen
 let shownV=null;             // version of the model that is on screen
 const loadGltf=url=>new Promise((res,rej)=>loader.load(url,res,undefined,rej));
 
+/* the underground utilities layer (utilities.js): this screen only */
+const utils=Utilities.create({
+  THREE,scene,renderer,camera,loader,url:p=>Env.url(p),house:()=>house,items:itemsRoot,toast,
+  onChange:on=>{ if(on) select(null); },
+  topView:box=>showPlan(box),
+});
+
 /* walks a scene and builds everything that depends on the house: materials, collision / floor lists, roof parts */
 function indexHouse(root){
   const idx={materials:new Map(),meshes:[],solids:[],floorsAll:[],levels:null,hotel:false};
@@ -192,7 +199,7 @@ function applyHouseEnv(hotel){
 }
 function installHouse(gltf,v,isUpdate){
   const old=house, idx=indexHouse(gltf.scene); shownV=v;
-  applyHouseEnv(idx.hotel); houseIsHotel=idx.hotel;
+  applyHouseEnv(idx.hotel); houseIsHotel=idx.hotel; utils.available(idx.hotel);
   /* the house never moves: its matrices are computed once, not on every frame for each of the thousands of nodes of a hotel (a phone feels it) */
   gltf.scene.updateMatrixWorld(true); gltf.scene.traverse(o=>{ o.matrixAutoUpdate=false; });
   house=gltf.scene; scene.add(house);
@@ -341,7 +348,7 @@ let placedFromOrbit=false;
 $("mOrbit").onclick=()=>setMode("orbit");
 $("mWalk").onclick=()=>setMode("walk");
 /* "Сверху": over the whole territory of the hotel model (over the villa in the old villa-only model), roofs off if everything was showing */
-$("bTop").onclick=()=>{
+function showTop(){
   setMode("orbit"); if(viewMode==="all") setView("roofs",true);
   const bs=levelModel?levelModel.buildings:[];
   if(houseIsHotel&&bs.length){
@@ -350,7 +357,24 @@ $("bTop").onclick=()=>{
     orbit.target.set(cx,0,cz); camera.position.set(cx,h,cz+0.01*h);
   } else { orbit.target.set(4.65,0,-0.5); camera.position.set(4.65,30,0.6); }
   orbit.update(); orbit.jumped(); centerManual=false;
-};
+}
+$("bTop").onclick=showTop;
+/* the plan of the utilities: the whole territory (buildings and pipes) in the frame, clear of the top bar and the hint; its long side along the long side of the screen */
+function showPlan(pipes){
+  showTop();
+  const box=pipes?pipes.clone():new THREE.Box3();
+  for(const b of (levelModel?levelModel.buildings:[])) box.expandByPoint(new THREE.Vector3(b.box.x0,0,b.box.z0)).expandByPoint(new THREE.Vector3(b.box.x1,0,b.box.z1));
+  if(box.isEmpty()) return;
+  const c=box.getCenter(new THREE.Vector3()), s=box.getSize(new THREE.Vector3()), side=(camera.aspect>1)===(s.z>s.x), v=new THREE.Vector3();
+  c.y=0; let h=Math.max(s.x,s.z);
+  for(let i=0;i<6;i++){
+    camera.position.set(c.x+(side?0.01*h:0),h,c.z+(side?0:0.01*h)); camera.lookAt(c); camera.updateMatrixWorld();
+    let far=0; for(const x of [box.min.x,box.max.x]) for(const z of [box.min.z,box.max.z]){ v.set(x,0,z).project(camera); far=Math.max(far,Math.abs(v.x)/0.94,Math.abs(v.y)/0.8); }
+    h=Math.min(orbit.maxDistance-5,h*far);
+  }
+  camera.position.set(c.x+(side?0.01*h:0),h,c.z+(side?0:0.01*h)); orbit.target.copy(c);
+  orbit.update(); orbit.jumped(); centerManual=false;
+}
 /* what the top view shows: all | roofs | f1 | f2 (levels.js decides per building). Kept in this browser; the walk shows everything and leaving it returns to the chosen view */
 const VIEWS=["all","roofs","f1","f2"], VIEW_KEY="villa.view";
 try{ const v=localStorage.getItem(Env.ls(VIEW_KEY)); if(VIEWS.includes(v)){ viewMode=v; savedView=v; } }catch{}
@@ -427,7 +451,7 @@ renderer.domElement.addEventListener("pointerdown",e=>{
   if(xf&&xf.gizmoPointer(e)) return;                 // a gizmo handle is under the pointer: the gizmo owns this press
   setNdc(e); ptr.down={x:e.clientX,y:e.clientY,t:performance.now(),id:e.pointerId};
   if(placing) return;
-  if(mode==="orbit" && canWrite && !tool && !centerArm && !(e.pointerType==="touch"&&!e.isPrimary)){
+  if(mode==="orbit" && canWrite && !tool && !centerArm && !utils.on() && !(e.pointerType==="touch"&&!e.isPrimary)){
     const h=pickAt(false); const iid=h&&itemIdOf(h.object);
     if(iid){
       if(e.shiftKey&&e.pointerType==="mouse"){ ptr.down=null; toggleSelect(iid); return; }
@@ -439,6 +463,7 @@ renderer.domElement.addEventListener("pointerdown",e=>{
 },true);
 renderer.domElement.addEventListener("pointermove",e=>{
   setNdc(e);
+  if(utils.on()){ if(document.pointerLockElement===renderer.domElement) utils.hover(innerWidth/2,renderer.domElement.getBoundingClientRect().top+renderer.domElement.clientHeight/2); else if(!e.buttons) utils.hover(e.clientX,e.clientY); }
   if(placing && !(mode==="walk"&&document.pointerLockElement)) movePlacing(false);
   if(ptr.drag){
     const p=floorPoint(false); if(p){ const it=items.get(ptr.drag.id); if(it){ it.obj.position.set(p.x,p.y,p.z); ptr.drag.moved=true; sendPresence(true); } }
@@ -465,6 +490,9 @@ renderer.domElement.addEventListener("pointerup",e=>{
     if(lt&&now-lt.t<350&&Math.hypot(e.clientX-lt.x,e.clientY-lt.y)<30){ ptr.lastTap=null; setNdc(e); const h=pickAt(false); if(h) setCenter(h.point); return; }
   }
   if(tool){ if(!locked) setNdc(e); useTool(); return; }
+  if(utils.on()){   // the layer is for looking: a click asks about a pipe and selects nothing
+    const r=renderer.domElement.getBoundingClientRect(); utils.click(locked?r.left+r.width/2:e.clientX,locked?r.top+r.height/2:e.clientY); return;
+  }
   setNdc(e); clickSelect(locked);
 });
 /* a double click (mouse) puts the orbit centre on the visible point under it; the single clicks before it have already selected / dragged as usual */
@@ -2222,6 +2250,7 @@ window.__villaWalkAim=(x,z,yaw,pitch)=>{ walk.pos.set(x,walk.pos.y,z); walk.yaw=
 window.__villaCrosshairClick=()=>clickSelect(true);   // what a click does while the pointer is locked in Walk
 window.__villaPick=(x,y)=>{ const r=renderer.domElement.getBoundingClientRect(); ndc.set((x-r.left)/r.width*2-1,-((y-r.top)/r.height)*2+1); const h=pickAt(false); return h?{name:h.object.name,mat:h.object.userData.matName||null,item:itemIdOf(h.object),dist:h.distance,p:h.point.toArray()}:null; };
 window.__villaGround=(x,z)=>groundAt(x,z);
+window.__villaUtil=()=>({...utils.debug(),materials:[...new Set(meshes.map(o=>o.material))].map(m=>[m.uuid,m.transparent,m.opacity,m.depthWrite,m.color.getHexString()].join(" ")).sort()});   // test hook (read only): the utilities layer and what the house materials are between frames
 window.__villaCam=()=>({pos:camera.position.toArray(),fov:camera.fov,yaw:walk.yaw,pitch:walk.pitch,locked:!!document.pointerLockElement});
 window.__villaGizmo=()=>xf.debug();
 window.__villaGizmoAt=(x,y)=>xf.axisAt(x,y);
