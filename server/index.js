@@ -99,7 +99,7 @@ function paintDoc(d, by) {
 }
 function partDoc(d, by) {
   if (!isObj(d) || typeof d.color !== "string" || !HEX.test(d.color)) bad();
-  const key = clean(d.key, 70); if (!/^(group|piece):.{1,60}$/.test(key)) bad();
+  const key = clean(d.key, 70); if (!/^(group|piece|face):.{1,60}$/.test(key)) bad();
   const f = fin(d.finish); if (f === undefined) bad();
   const tex = texDoc(d.tex);
   return { key, color: d.color, finish: f, ...(tex ? { tex } : {}), by, at: Date.now() };

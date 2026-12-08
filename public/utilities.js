@@ -67,8 +67,9 @@ function create({ THREE, scene, renderer, camera, loader, url, house, items, toa
     unghost();   // a frame that threw must not leave its values behind to be taken for the real ones
     if (house() !== ghostRoot) indexGhost();
     /* the ground first: a material shared with a building keeps the ground's value */
-    for (const [o, g] of ghostMeshes) if (g) ghost(o.material, GHOST_GROUND);
-    for (const [o, g] of ghostMeshes) if (!g) ghost(o.material, GHOST_BUILDING);
+    const look = (o, opacity) => { ghost(o.material, opacity); for (const s of o.userData.skins || []) ghost(s.material, opacity); };   // a painted face is a skin over the mesh (faces.js)
+    for (const [o, g] of ghostMeshes) if (g) look(o, GHOST_GROUND);
+    for (const [o, g] of ghostMeshes) if (!g) look(o, GHOST_BUILDING);
     items.traverse(o => { if (o.isMesh) ghost(o.material, GHOST_BUILDING); });
     sky = scene.background; scene.background = backdrop;
   };

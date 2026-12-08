@@ -82,7 +82,8 @@ const folders=new Map();     // id -> {name,parent,order}
 let tabSwitch=false;         // the Tab focus switch is changing the mode itself
 let myId=null, myColor="#2f6f62";
 let libTab="up";
-let scope="all";             // what a paint action covers: all | group | piece
+let scope="all";             // what a paint action covers: all | group | piece | face
+let faces=null;              // flat faces of the house on screen (faces.js)
 const HEXRE=/^#[0-9a-f]{6}$/i;
 
 function hash(s){ let h=5381; for(const c of s) h=((h*33)^c.codePointAt(0))>>>0; return h.toString(16); }
@@ -179,6 +180,7 @@ function reportOrphans(){
   for(const d of parts.values()){
     const k=String(d.key||""), n=k.slice(k.indexOf(":")+1);
     if(k.startsWith("piece:")?!pieces.has(n):k.startsWith("group:")?!groups.has(n):false) lost.push((k.startsWith("piece:")?_t("деталь «"):_t("группа «"))+n+"»");
+    if(k.startsWith("face:")&&!faces.find(k)) lost.push(_t("поверхность «")+n+"»");
   }
   if(lost.length) console.warn("Перекраски без материала или детали в новой модели (в базе сохранены, не применяются): "+lost.length+"\n"+lost.join("\n"));
 }
@@ -206,11 +208,12 @@ function installHouse(gltf,v,isUpdate){
   materials.clear(); for(const[k,m]of idx.materials) materials.set(k,m);
   for(const [arr,src] of [[meshes,idx.meshes],[solids,idx.solids],[floorsAll,idx.floorsAll]]){ arr.length=0; arr.push(...src); }
   levelModel=idx.levels; levelModel.list=[...levelModel.levels];
+  faces=Faces.create(THREE,meshes);
   if(old){ scene.remove(old); disposeHouse(old); }
   applyLevels(); applyAllPaint(); reportOrphans();
   if(selected?.kind==="mat"){
     const mesh=meshes.find(o=>o.name===selected.mesh?.name&&o.userData.matName===selected.name)||meshes.find(o=>o.userData.matName===selected.name);
-    if(mesh) selected.mesh=mesh; else select(null);
+    if(mesh){ selected.mesh=mesh; selected.tri=null; } else select(null);
   }
   renderCtx(true);
   rescueWalker();
@@ -508,7 +511,7 @@ function clickSelect(locked){
   if(!h){ select(null); return; }
   const iid=itemIdOf(h.object);
   if(iid) select({kind:"item",id:iid});
-  else if(h.object.userData.matName) select({kind:"mat",name:h.object.userData.matName,mesh:h.object});
+  else if(h.object.userData.matName) select({kind:"mat",name:h.object.userData.matName,mesh:h.object,tri:h.faceIndex});
   if(locked && selected) document.exitPointerLock();
 }
 document.addEventListener("pointerlockchange",()=>{ updateHint(); });
@@ -617,9 +620,11 @@ function highlight(){
 function refreshHl(){ for(const b of hlBoxes) if(b.update) b.update(); }
 function el(tag,attrs={},...kids){ const e=document.createElement(tag); for(const[k,v]of Object.entries(attrs)){ if(v===null||v===undefined) continue; if(k==="on") for(const[ev,fn]of Object.entries(v)) e.addEventListener(ev,fn); else if(k==="text") e.textContent=v; else e.setAttribute(k,v);} e.append(...kids.filter(Boolean)); return e; }
 
-/* paint targets: a whole material, one wall (group of meshes) or a single mesh */
-const SCOPES=[["all",_t("Все такие")],["group",_t("Эта стена")],["piece",_t("Этот кусок")]];
-function targetFor(sc,mesh,name){
+/* paint targets: a whole material, one wall (group of meshes), a single mesh or one flat face of it (tri: the triangle that was hit) */
+const SCOPES=[["all",_t("Все такие")],["group",_t("Эта стена")],["piece",_t("Этот кусок")],["face",_t("Эта поверхность")]];
+const faceKeyAt=(mesh,tri)=>(mesh&&faces?faces.keyAt(mesh,tri):null);
+function targetFor(sc,mesh,name,tri){
+  if(sc==="face"&&mesh){ const key=faceKeyAt(mesh,tri); if(key) return {scope:"face",key,label:_t("поверхность «")+mesh.name.replace(/_/g," ")+"»",name,mesh,tri}; sc="piece"; }   // no face known: never widen to the whole material
   if(sc==="group"&&mesh) return {scope:"group",key:"group:"+groupOf(mesh),label:groupOf(mesh).replace(/_/g," "),name,mesh};
   if(sc==="piece"&&mesh) return {scope:"piece",key:"piece:"+mesh.name,label:mesh.name.replace(/_/g," "),name,mesh};
   return {scope:"all",name,label:name,mesh};
@@ -630,8 +635,8 @@ function sendOk(ok){ if(!ok) toast(_t("Нет связи: изменение н�
 let fromPicker=false;
 function partsByKey(){ const m=new Map(); for(const d of parts.values()) m.set(d.key,d); return m; }
 /* what a mesh looks like right now: a piece / wall override replaces the whole-material look, otherwise the material's own */
-function lookOf(mesh){
-  const name=mesh.userData.matName, mi=materials.get(name), all=paint.get(keyOf(name)), by=partsByKey(), part=by.get("piece:"+mesh.name)||by.get("group:"+groupOf(mesh)), d=part||all;
+function lookOf(mesh,tri){
+  const name=mesh.userData.matName, mi=materials.get(name), all=paint.get(keyOf(name)), by=partsByKey(), fk=faceKeyAt(mesh,tri), part=(fk&&by.get(fk))||by.get("piece:"+mesh.name)||by.get("group:"+groupOf(mesh)), d=part||all;
   return {color:d?.color||mi?.orig||"#ffffff",finish:(part?(part.finish||all?.finish):all?.finish)||null,tex:d?.tex||null};
 }
 
@@ -700,20 +705,20 @@ function renderCtx(soft){
   if(!selected){ c.hidden=true; c.textContent=""; ctxS=null; return; }
   if(selected.kind==="mat"){
     const m=materials.get(selected.name); if(!m){ c.hidden=true; return; }
-    const sig=["mat",selected.name,scope,selected.mesh?.uuid,canWrite,ctxTab,libVer].join("|");
+    const sig=["mat",selected.name,scope,selected.mesh?.uuid,scope==="face"?faceKeyAt(selected.mesh,selected.tri):"",canWrite,ctxTab,libVer].join("|");
     if(soft&&ctxS&&ctxS.sig===sig){ ctxS.update(); c.hidden=false; return; }
     c.hidden=false; c.textContent="";
-    const t=targetFor(scope,selected.mesh,selected.name);
+    const t=targetFor(scope,selected.mesh,selected.name,selected.tri);
     c.append(el("span",{class:"label",text:_t("Поверхность")}), el("h2",{text:_t(selected.name)}));
     const meta=el("div",{class:"meta mono"}); c.append(meta);
     const curOf=()=>{ const d=targetDoc(t); if(d) return {color:d.color,finish:d.finish||null,changed:true,tex:d.tex||null};
       if(t.scope==="all") return {color:m.orig,finish:null,changed:false,tex:null};
-      const lk=lookOf(selected.mesh); return {color:lk.color,finish:null,changed:false,tex:lk.tex}; };
+      const lk=lookOf(selected.mesh,t.tri); return {color:lk.color,finish:null,changed:false,tex:lk.tex}; };
     const upd=()=>{ const cur=curOf(), tx=cur.tex&&Tex.exists(cur.tex); meta.textContent=(t.scope==="all"?"":t.label+" · ")+(tx?_t("Текстура «")+Tex.nameOf(cur.tex)+"»":_t("Цвет ")+cur.color.toUpperCase())+(cur.changed?_t("  · изменён"):_t("  · как в модели")); return cur; };
     const cur=upd(); let pk=null, tt=null;
     if(canWrite){
       const seg=el("div",{class:"seg scope",role:"group","aria-label":_t("Что красим (V)")});
-      for(const[v,l]of SCOPES){ const b=el("button",{text:l,title:l+" (V)","aria-pressed":String(scope===v)}); b.disabled=!selected.mesh&&v!=="all"; b.onclick=()=>{ scope=v; renderTools(); renderCtx(); }; seg.append(b); }
+      for(const[v,l]of SCOPES){ const b=el("button",{text:l,title:l+" (V)","aria-pressed":String(scope===v)}); b.disabled=v==="face"?!faceKeyAt(selected.mesh,selected.tri):!selected.mesh&&v!=="all"; b.onclick=()=>{ scope=v; renderTools(); renderCtx(); }; seg.append(b); }
       c.append(seg);
       c.append(el("div",{class:"seg",role:"group","aria-label":_t("Цвет или текстура")},
         ...[["color",_t("Цвет")],["tex",_t("Текстура")]].map(([k,l])=>el("button",{text:l,"aria-pressed":String(ctxTab===k),on:{click:()=>{ ctxTab=k; renderCtx(); }}}))));
@@ -809,10 +814,29 @@ function applyMeshLook(o,byKey,used){
   setHex(own.color,part.color);
   applyFinish(own,finish,mi.o);
 }
+/* a painted face lies over its mesh as a thin skin (faces.js) and wins over the piece / wall / material look under it */
+function dropSkins(o){ for(const s of o.userData.skins||[]){ o.remove(s); s.geometry.dispose(); if(!s.userData.shared) s.material.dispose(); } o.userData.skins=null; }
+function applyFaceLooks(used){
+  for(const o of meshes) dropSkins(o);
+  for(const d of parts.values()){
+    if(!faces||!String(d.key).startsWith("face:")) continue;
+    for(const[o,tris]of faces.find(d.key)||[]){
+      const base=o.userData.baseMat, mi=materials.get(o.userData.matName), s=Faces.skin(THREE,o,tris), finish=d.finish||paint.get(keyOf(o.userData.matName))?.finish||null;
+      const over=m=>{ m.polygonOffset=true; m.polygonOffsetFactor=-1; m.polygonOffsetUnits=-4; return m; };
+      if(d.tex&&Tex.exists(d.tex)){
+        const key="face#"+base.uuid+"#"+Tex.sig(d.tex,d.tex.tint||null)+"#"+(finish||"");
+        let m=houseTex.get(key); if(!m){ m=over(Tex.makeMat(base,d.tex)); applyFinish(m,finish,mi.o); houseTex.set(key,m); }
+        used.add(key); s.material=m; s.userData.shared=true;
+      } else { const m=over(base.clone()); setHex(m.color,d.color); applyFinish(m,finish,mi.o); s.material=m; }
+      o.add(s); (o.userData.skins||(o.userData.skins=[])).push(s);
+    }
+  }
+}
 function applyAllPaint(){
   for(const[name,m]of materials){ const d=paint.get(keyOf(name)); setHex(m.mat.color,d?.color||m.orig); applyFinish(m.mat,d?.finish||null,m.o); }
   const byKey=partsByKey(), used=new Set();
   for(const o of meshes) applyMeshLook(o,byKey,used);
+  applyFaceLooks(used);
   for(const[k,m]of houseTex) if(!used.has(k)){ Tex.disposeMat(m); houseTex.delete(k); }   // looks nobody wears any more: free the material and, with the last user, the picture
 }
 /* the stored look of a target. tex is {id|builtin, sizeMm?, rot, offMm, tint} or null; colour stays as it was when the texture is taken off */
@@ -826,7 +850,7 @@ function putTarget(t,color,finish,tex,send){
 function setTarget(t,hex,finish,send,tex){ const old=targetDoc(t); putTarget(t,hex,finish===undefined?(old?.finish??null):finish,tex||null,send); }
 function setTex(t,tex,send,finish){
   const old=targetDoc(t); if(!tex&&!old) return;
-  const base=old?.color||(t.scope==="all"?materials.get(t.name)?.orig:lookOf(t.mesh).color);
+  const base=old?.color||(t.scope==="all"?materials.get(t.name)?.orig:lookOf(t.mesh,t.tri).color);
   putTarget(t,base,finish===undefined?(old?.finish??null):finish,tex||null,send);
 }
 function resetTarget(t,send){
@@ -1649,11 +1673,11 @@ function useTool(){
   if(tool==="paint"){
     if(!h) return; const iid=itemIdOf(h.object), hex=brush[brushIdx];
     if(iid){ const it=items.get(iid); if(it?.doc.type==="builtin"){ pushUndo({t:"item",id:iid,prev:it.doc}); commitItem(iid,brushFinish?{color:hex,finish:brushFinish}:{color:hex}); } else toast(_t("Загруженную модель перекрасить нельзя.")); }
-    else if(h.object.userData.matName){ const n=h.object.userData.matName, t=targetFor(scope,h.object,n); pushUndo({t:"target",tgt:t,prev:snap(t)}); setTarget(t,hex,brushFinish||undefined,true); P_addRecent(hex); toast(t.label+" → "+hex.toUpperCase()); }
+    else if(h.object.userData.matName){ const n=h.object.userData.matName, t=targetFor(scope,h.object,n,h.faceIndex); pushUndo({t:"target",tgt:t,prev:snap(t)}); setTarget(t,hex,brushFinish||undefined,true); P_addRecent(hex); toast(t.label+" → "+hex.toUpperCase()); }
   } else if(tool==="tex"){
     if(!h) return; ensureBrush(); const tx=brushTex(), iid=itemIdOf(h.object);
     if(iid){ const it=items.get(iid); if(!it) return; pushUndo({t:"item",id:iid,prev:it.doc}); commitItem(iid,{tex:tx}); toast("«"+Tex.nameOf(tx)+_t("» наложена на предмет")); }
-    else if(h.object.userData.matName){ const t=targetFor(scope,h.object,h.object.userData.matName); pushUndo({t:"target",tgt:t,prev:snap(t)}); setTex(t,tx,true); toast(t.label+" ← «"+Tex.nameOf(tx)+"»"); }
+    else if(h.object.userData.matName){ const t=targetFor(scope,h.object,h.object.userData.matName,h.faceIndex); pushUndo({t:"target",tgt:t,prev:snap(t)}); setTex(t,tx,true); toast(t.label+" ← «"+Tex.nameOf(tx)+"»"); }
   } else if(tool==="move"){
     if(placing) return; const iid=h&&itemIdOf(h.object);
     if(iid) startPlacing({moveId:iid}); else toast(_t("Наведите прицел на предмет."));
@@ -1680,7 +1704,7 @@ const P_addRecent=hex=>Picker.addRecent(hex);
 function pipette(){
   const h=aimHit(); if(!h) return; const iid=itemIdOf(h.object); let hex=null, fin=null, tx=null;
   if(iid){ const d=items.get(iid)?.doc; tx=d?.tex||null; if(d?.type==="builtin"){ hex=d.color||LIB?.[d.key]?.color; fin=d.finish||null; } }
-  else if(h.object.userData.matName){ const lk=lookOf(h.object); tx=lk.tex; hex=lk.color; fin=lk.finish; }
+  else if(h.object.userData.matName){ const lk=lookOf(h.object,h.faceIndex); tx=lk.tex; hex=lk.color; fin=lk.finish; }
   if(tx&&Tex.exists(tx)){ setBrushFrom(tx); if(tool!=="tex") setTool("tex"); else renderTools(); toast(_t("Текстура взята: «")+Tex.nameOf(tx)+"»"); return; }
   if(!hex) return; brush[brushIdx]=hex; brushFinish=fin; saveBrush(); if(tool!=="paint") setTool("paint"); else renderTools(); toast(_t("Цвет взят: ")+hex.toUpperCase());
 }
@@ -2244,6 +2268,7 @@ window.__villaFolder=()=>libFolder;
 window.__villaModelTris=async id=>{ const w=await modelCache.get(id); let t=0; w.traverse(o=>{ if(o.isMesh){ const g=o.geometry; t+=(g.index?g.index.count:g.attributes.position.count)/3; } }); return t; };
 window.__villaAddList=()=>addList().map(x=>x.doc.type);
 window.__villaBuiltinLoaded=()=>!!LIB;
+window.__villaSkins=()=>meshes.flatMap(o=>(o.userData.skins||[]).map(s=>({name:o.name,color:hexOf(s.material.color),tex:!!s.material.userData.tp,visible:isVisible(s),tris:s.geometry.attributes.position.count/3})));   // test hook (read only): the painted faces
 window.__villaMeshes=()=>meshes.map(o=>({name:o.name,mat:o.userData.matName,visible:isVisible(o),cast:o.castShadow,solid:solids.includes(o)}));   // test hook (read only): what the house is made of and what the roof button hides
 window.__villaLevels=()=>levelModel?{view:viewMode,buildings:levelModel.buildings.map(b=>({id:b.id,key:b.key,box:[b.box.x0,b.box.x1,b.box.z0,b.box.z1].map(v=>+v.toFixed(1)),y0:+b.y0.toFixed(2),floors:b.floors.map(v=>+v.toFixed(2)),planes:b.planes.map(v=>+v.toFixed(2)),n:b.n,top:b.top==null?null:+b.top.toFixed(2)})),meshes:levelModel.list.map(([o,lv])=>({name:o.name,b:lv.b,l:lv.l,visible:isVisible(o)})),sliced:levelModel.pieces.length,log:Levels.log}:null;   // test hook (read only): buildings, their floors and the level of every mesh
 window.__villaWalkAim=(x,z,yaw,pitch)=>{ walk.pos.set(x,walk.pos.y,z); walk.yaw=yaw; walk.pitch=pitch==null?-0.1:pitch; };
